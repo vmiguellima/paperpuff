@@ -7,12 +7,14 @@ use serde_json::json;
 use crate::ai::json_extract::parse_json_response;
 use crate::ai::prompts::{
     build_cv_tailoring_user_prompt, build_job_extraction_user_prompt,
-    build_profile_extraction_user_prompt, CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT,
-    PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    build_profile_extraction_user_prompt, build_template_generation_user_prompt,
+    CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    TEMPLATE_GENERATION_SYSTEM_PROMPT,
 };
 use crate::ai::provider::{
     AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawTailoredCvOutput, TailorCvInput,
+    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, TailorCvInput,
+    TemplateGenerationInput,
 };
 use crate::auth::openai_chatgpt::OpenAiChatGptOAuthProvider;
 use crate::domain::job::JobPosting;
@@ -588,6 +590,24 @@ impl AiProvider for OpenAiProvider {
                 CV_TAILORING_SYSTEM_PROMPT,
                 &user_prompt,
                 "OpenAI is not configured yet. Sign in with ChatGPT or add an API key in Settings -> AI Provider.",
+            )
+            .await?;
+
+        parse_json_response(&content)
+    }
+
+    async fn generate_template(
+        &self,
+        input: &TemplateGenerationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawGeneratedTemplate> {
+        let user_prompt = build_template_generation_user_prompt(input);
+        let content = self
+            .invoke_with_config(
+                config,
+                TEMPLATE_GENERATION_SYSTEM_PROMPT,
+                &user_prompt,
+                "OpenAI is not configured yet. Sign in with ChatGPT, add an API key in Settings -> AI Provider, or switch to the Built-in Offline Matcher.",
             )
             .await?;
 

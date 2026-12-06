@@ -10,6 +10,7 @@ use crate::domain::profile::{
     ContactInfo, EducationItem, ExperienceItem, LanguageItem, SkillItem, UserProfile,
 };
 use crate::domain::settings::{ProviderAuthMethod, ProviderMetadata};
+use crate::domain::template::CvTemplateStyle;
 use crate::error::AppResult;
 
 /// Runtime configuration passed into an AI provider invocation.
@@ -359,6 +360,26 @@ pub struct RawTailoredCvOutput {
     pub missing_requirements: Vec<String>,
 }
 
+/// Input to AI-assisted declarative CV template generation.
+/// Contains ONLY visual style preferences (and optional base tokens) — never user PII or CV facts.
+#[derive(Debug, Clone)]
+pub struct TemplateGenerationInput {
+    pub prompt: String,
+    pub base_style: Option<CvTemplateStyle>,
+}
+
+/// Raw declarative template style returned by an AI provider before strict domain validation & WCAG checks.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawGeneratedTemplate {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub style: CvTemplateStyle,
+}
+
 fn default_true() -> bool {
     true
 }
@@ -387,4 +408,10 @@ pub trait AiProvider: Send + Sync {
         input: &TailorCvInput,
         config: &ProviderRuntimeConfig,
     ) -> AppResult<RawTailoredCvOutput>;
+
+    async fn generate_template(
+        &self,
+        input: &TemplateGenerationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawGeneratedTemplate>;
 }

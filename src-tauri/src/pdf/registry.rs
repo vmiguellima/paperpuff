@@ -3,11 +3,14 @@ use std::sync::Arc;
 
 use crate::domain::cv::{CvDocument, CvLayoutMeta, DEFAULT_LAYOUT_ID};
 use crate::domain::settings::PageSize;
+use crate::domain::template::CvTemplateStyle;
 use crate::error::{AppError, AppResult};
 use crate::pdf::classic_editorial::ClassicEditorialPdfRenderer;
+use crate::pdf::modern_executive::ModernExecutivePdfRenderer;
+use crate::pdf::styled_renderer::render_styled_cv_pdf;
 use crate::pdf::PdfLayoutRenderer;
 
-/// Central registry for CV PDF layouts so new layouts can be plugged in cleanly.
+/// Central registry for built-in CV PDF layouts plus declarative custom-style rendering.
 pub struct PdfLayoutRegistry {
     order: Vec<String>,
     renderers: HashMap<String, Arc<dyn PdfLayoutRenderer>>,
@@ -20,6 +23,7 @@ impl PdfLayoutRegistry {
             renderers: HashMap::new(),
         };
         registry.register(Arc::new(ClassicEditorialPdfRenderer::new()));
+        registry.register(Arc::new(ModernExecutivePdfRenderer::new()));
         registry
     }
 
@@ -29,6 +33,10 @@ impl PdfLayoutRegistry {
             self.order.push(id.clone());
         }
         self.renderers.insert(id, renderer);
+    }
+
+    pub fn contains(&self, layout_id: &str) -> bool {
+        self.renderers.contains_key(layout_id)
     }
 
     pub fn list_layouts(&self) -> Vec<CvLayoutMeta> {
@@ -52,5 +60,14 @@ impl PdfLayoutRegistry {
             .ok_or_else(|| AppError::Pdf(format!("Unknown CV layout '{layout_id}'.")))?;
 
         renderer.render(doc, page_size)
+    }
+
+    pub fn render_custom_style(
+        &self,
+        style: &CvTemplateStyle,
+        doc: &CvDocument,
+        page_size: PageSize,
+    ) -> AppResult<Vec<u8>> {
+        render_styled_cv_pdf(style, doc, page_size)
     }
 }

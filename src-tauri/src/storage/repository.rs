@@ -1,6 +1,7 @@
 use crate::domain::application::{ApplicationRecord, ApplicationSummary};
 use crate::domain::profile::UserProfile;
 use crate::domain::settings::AppSettings;
+use crate::domain::template::CustomCvTemplate;
 use crate::error::AppResult;
 
 /// Persistence boundary separating domain services from the underlying SQLite engine.
@@ -12,6 +13,11 @@ pub trait StorageRepository: Send + Sync {
     fn get_application(&self, id: &str) -> AppResult<Option<ApplicationRecord>>;
     fn save_application(&self, record: &ApplicationRecord) -> AppResult<()>;
     fn delete_application(&self, id: &str) -> AppResult<bool>;
+
+    fn list_custom_templates(&self) -> AppResult<Vec<CustomCvTemplate>>;
+    fn get_custom_template(&self, id: &str) -> AppResult<Option<CustomCvTemplate>>;
+    fn save_custom_template(&self, template: &CustomCvTemplate) -> AppResult<()>;
+    fn delete_custom_template(&self, id: &str) -> AppResult<bool>;
 
     fn get_settings(&self) -> AppResult<AppSettings>;
     fn save_settings(&self, settings: &AppSettings) -> AppResult<()>;

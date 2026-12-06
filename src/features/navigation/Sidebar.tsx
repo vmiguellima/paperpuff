@@ -1,12 +1,18 @@
 import paperpuffLogo from "../../assets/paperpuff-logo.png";
-import { IconBriefcase, IconSettings, IconUser } from "../../components/Icons";
+import {
+  IconBriefcase,
+  IconPalette,
+  IconSettings,
+  IconUser,
+} from "../../components/Icons";
 import type { SecurityStatus } from "../../types/domain";
 
-export type AppRoute = "applications" | "profile" | "settings";
+export type AppRoute = "applications" | "profile" | "templates" | "settings";
 
 interface SidebarProps {
   activeRoute: AppRoute;
   applicationCount: number;
+  templateCount: number;
   profileReady: boolean;
   securityStatus: SecurityStatus | null;
   onNavigate: (route: AppRoute) => void;
@@ -15,6 +21,7 @@ interface SidebarProps {
 export function Sidebar({
   activeRoute,
   applicationCount,
+  templateCount,
   profileReady,
   securityStatus,
   onNavigate,
@@ -65,6 +72,22 @@ export function Sidebar({
                 Setup
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            id="nav-templates"
+            className="nav-item"
+            aria-current={activeRoute === "templates" ? "page" : undefined}
+            onClick={() => onNavigate("templates")}
+          >
+            <span className="nav-item-left">
+              <IconPalette size={16} />
+              <span>Templates</span>
+            </span>
+            <span className="nav-count" aria-label={`${templateCount} templates`}>
+              {templateCount}
+            </span>
           </button>
 
           <button

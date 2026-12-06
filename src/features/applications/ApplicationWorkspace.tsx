@@ -5,6 +5,7 @@ import { api, buildSuggestedPdfFilename, formatApiError } from "../../services/a
 import type {
   ApplicationRecord,
   ApplicationStatus,
+  CustomCvTemplate,
   CvDocument,
   JobPosting,
   PageSize,
@@ -18,17 +19,21 @@ type WorkspaceTab = "editor" | "details" | "grounding";
 
 interface ApplicationWorkspaceProps {
   application: ApplicationRecord;
+  customTemplates?: CustomCvTemplate[];
   defaultPageSize: PageSize;
   onBack: () => void;
   onUpdated: (record: ApplicationRecord) => void;
+  onOpenTemplates?: () => void;
   onNotify: (message: string, tone?: "info" | "error") => void;
 }
 
 export function ApplicationWorkspace({
   application,
+  customTemplates = [],
   defaultPageSize,
   onBack,
   onUpdated,
+  onOpenTemplates,
   onNotify,
 }: ApplicationWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("editor");
@@ -250,6 +255,7 @@ export function ApplicationWorkspace({
         <CvPreviewPanel
           document={cvDraft}
           layoutId={layoutId}
+          customTemplates={customTemplates}
           pageSize={pageSize}
           exporting={exporting}
           onLayoutChange={(nextId) => {
@@ -258,6 +264,7 @@ export function ApplicationWorkspace({
           }}
           onPageSizeChange={setPageSize}
           onExportPdf={handleExportPdf}
+          onOpenTemplates={onOpenTemplates}
         />
       </div>
     </>

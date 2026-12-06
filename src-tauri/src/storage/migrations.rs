@@ -39,6 +39,16 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
             payload TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS custom_templates (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            payload TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_custom_templates_updated_at
+            ON custom_templates (updated_at DESC);
         "#,
     )
     .map_err(|e| AppError::Storage(format!("Database migration failed: {e}")))?;

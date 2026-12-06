@@ -81,6 +81,10 @@ pub fn run() {
             commands::settings::get_security_status,
             commands::pdf::list_cv_layouts,
             commands::pdf::export_cv_pdf,
+            commands::templates::list_custom_templates,
+            commands::templates::save_custom_template,
+            commands::templates::delete_custom_template,
+            commands::templates::generate_cv_template,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Paperpuff");

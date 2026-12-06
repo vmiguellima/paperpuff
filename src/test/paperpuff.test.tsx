@@ -389,3 +389,214 @@ describe("Sign in with ChatGPT & Extensible OAuth Settings UI", () => {
     expect(onOAuthSignIn).toHaveBeenCalledWith("openai", false);
   });
 });
+
+import { TemplateStyleEditor } from "../features/templates/TemplateStyleEditor";
+import { TemplatesView } from "../features/templates/TemplatesView";
+import { ConfigurableTemplateLayout } from "../layouts/configurable/ConfigurableTemplateLayout";
+import { ModernExecutiveLayout } from "../layouts/modern-executive/ModernExecutiveLayout";
+import {
+  CV_LAYOUTS,
+  MODERN_EXECUTIVE_LAYOUT_ID,
+  resolveCvLayouts,
+} from "../layouts/registry";
+import {
+  buildSafeTemplateCssVars,
+  MODERN_EXECUTIVE_STYLE,
+} from "../layouts/templateStyleTokens";
+import { api } from "../services/api";
+import type { CustomCvTemplate } from "../types/domain";
+
+describe("Modern Executive Layout, Declarative Custom Templates & AI Template Studio", () => {
+  it("registers both Classic Editorial and Modern Executive built-in templates and resolves custom templates", () => {
+    expect(CV_LAYOUTS.map((l) => l.id)).toEqual([
+      DEFAULT_LAYOUT_ID,
+      MODERN_EXECUTIVE_LAYOUT_ID,
+    ]);
+    expect(getCvLayout(MODERN_EXECUTIVE_LAYOUT_ID).name).toBe("Modern Executive");
+
+    const custom: CustomCvTemplate = {
+      id: "custom-12345678-abcd",
+      name: "Forest Studio",
+      description: "Forest green editorial design.",
+      style: MODERN_EXECUTIVE_STYLE,
+      createdWithAi: true,
+      aiPromptSummary: "forest green editorial",
+      createdAt: "2026-12-06T00:00:00Z",
+      updatedAt: "2026-12-06T00:00:00Z",
+    };
+
+    const all = resolveCvLayouts([custom]);
+    expect(all).toHaveLength(3);
+    expect(getCvLayout(custom.id, [custom]).name).toBe("Forest Studio");
+    expect(getCvLayout(custom.id, [custom]).isCustom).toBe(true);
+  });
+
+  it("renders ModernExecutiveLayout with two-column sidebar and excludes unchecked items", () => {
+    render(<ModernExecutiveLayout document={sampleCv} pageSize="a4" />);
+
+    expect(screen.getByText("Nadia Al-Mansoor")).toBeInTheDocument();
+    expect(screen.getByText("Senior Desktop & Rust Engineer")).toBeInTheDocument();
+    expect(screen.getByText("Senior Software Engineer")).toBeInTheDocument();
+    expect(screen.queryByText("Junior Developer")).not.toBeInTheDocument();
+    expect(screen.getByText("Rust")).toBeInTheDocument();
+    expect(screen.getByText("TypeScript")).toBeInTheDocument();
+    expect(screen.queryByText("PHP")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("CV sidebar")).toBeInTheDocument();
+  });
+
+  it("sanitizes hostile CSS injection tokens and clamps numeric ranges on the client", () => {
+    const hostileStyle = {
+      ...MODERN_EXECUTIVE_STYLE,
+      palette: {
+        ...MODERN_EXECUTIVE_STYLE.palette,
+        accent: "red; background-image: url(https://evil.example/leak)",
+        inkPrimary: "expression(alert(1))",
+      },
+      typography: {
+        ...MODERN_EXECUTIVE_STYLE.typography,
+        nameSizePt: 400,
+        bodySizePt: 2,
+        lineHeight: 99,
+      },
+      spacing: {
+        ...MODERN_EXECUTIVE_STYLE.spacing,
+        pageMarginMm: -10,
+      },
+    };
+
+    const vars = buildSafeTemplateCssVars(hostileStyle) as Record<string, string>;
+    expect(vars["--ct-accent"]).toBe("#0F2942");
+    expect(vars["--ct-ink-primary"]).toBe("#111827");
+    expect(vars["--ct-margin-mm"]).toBe("12.0mm");
+    expect(vars["--ct-line-height"]).toBe("1.62");
+
+    render(
+      <ConfigurableTemplateLayout
+        document={sampleCv}
+        pageSize="letter"
+        styleSpec={hostileStyle}
+      />
+    );
+    expect(screen.getByText("Nadia Al-Mansoor")).toBeInTheDocument();
+  });
+
+  it("allows reordering CV sections and switching color palettes in TemplateStyleEditor", () => {
+    const onStyleChange = vi.fn();
+    render(
+      <TemplateStyleEditor
+        name="Editorial Custom"
+        description="Test"
+        style={MODERN_EXECUTIVE_STYLE}
+        onNameChange={vi.fn()}
+        onDescriptionChange={vi.fn()}
+        onStyleChange={onStyleChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Forest Editorial/i }));
+    expect(onStyleChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        palette: expect.objectContaining({ accent: "#1B4332" }),
+      })
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move Work Experience up" }));
+    expect(onStyleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sectionOrder: ["experience", "summary", "education", "skills", "languages"],
+      })
+    );
+  });
+
+  it("generates an AI template draft and saves it through TemplatesView", async () => {
+    const generatedDraft: CustomCvTemplate = {
+      id: "custom-ai-preview-1",
+      name: "Forest Editorial AI",
+      description: "Generated forest editorial design.",
+      style: {
+        ...MODERN_EXECUTIVE_STYLE,
+        palette: {
+          ...MODERN_EXECUTIVE_STYLE.palette,
+          accent: "#1B4332",
+        },
+      },
+      createdWithAi: true,
+      aiPromptSummary: "Forest green editorial two-column layout",
+      createdAt: "2026-12-06T00:00:00Z",
+      updatedAt: "2026-12-06T00:00:00Z",
+    };
+
+    const generateSpy = vi.spyOn(api, "generateCvTemplate").mockResolvedValue({
+      template: generatedDraft,
+      providerUsed: "Built-in Offline Matcher (extractive-v1)",
+      adjustments: [],
+    });
+
+    const onSaveTemplate = vi.fn().mockResolvedValue({
+      ...generatedDraft,
+      id: "custom-saved-9999",
+    });
+
+    const offlineProvider: ProviderMetadata = {
+      id: "local-extractive",
+      name: "Built-in Offline Matcher",
+      description: "Runs locally",
+      defaultModel: "extractive-v1",
+      suggestedModels: ["extractive-v1"],
+      requiresApiKey: false,
+      supportsCustomBaseUrl: false,
+      defaultBaseUrl: null,
+      isOffline: true,
+      oauth: null,
+    };
+
+    render(
+      <TemplatesView
+        profile={createEmptyProfile()}
+        customTemplates={[]}
+        defaultLayoutId={DEFAULT_LAYOUT_ID}
+        defaultPageSize="a4"
+        activeProviderId="local-extractive"
+        providers={[offlineProvider]}
+        providerConfigs={{}}
+        keyStatuses={[]}
+        oauthStatuses={[]}
+        onSaveTemplate={onSaveTemplate}
+        onDeleteTemplate={vi.fn().mockResolvedValue(undefined)}
+        onSetDefaultLayout={vi.fn().mockResolvedValue(undefined)}
+        onGoToSettings={vi.fn()}
+        onOpenOAuthManageUsage={vi.fn().mockResolvedValue(undefined)}
+        onNotify={vi.fn()}
+      />
+    );
+
+    // Switch to AI Generator tab
+    fireEvent.click(screen.getByRole("tab", { name: "AI Generator" }));
+
+    const promptInput = screen.getByLabelText("Style description");
+    fireEvent.change(promptInput, {
+      target: { value: "Forest green editorial two-column layout" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Generate template draft/i }));
+
+    await screen.findByText(/Draft generated via Built-in Offline Matcher/i);
+    expect(generateSpy).toHaveBeenCalledWith(
+      "Forest green editorial two-column layout",
+      null,
+      "local-extractive"
+    );
+
+    // Save the generated draft
+    fireEvent.click(screen.getByRole("button", { name: "Save template" }));
+    await screen.findByRole("button", { name: "Saved" });
+    expect(onSaveTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Forest Editorial AI",
+        createdWithAi: true,
+      })
+    );
+
+    generateSpy.mockRestore();
+  });
+});

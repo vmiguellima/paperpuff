@@ -91,8 +91,8 @@ pub fn delete_application(services: &AppServices, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-pub fn list_cv_layouts(services: &AppServices) -> Vec<CvLayoutMeta> {
-    services.pdf_layouts.list_layouts()
+pub fn list_cv_layouts(services: &AppServices) -> AppResult<Vec<CvLayoutMeta>> {
+    crate::services::template_service::list_all_layouts(services)
 }
 
 pub fn export_cv_to_pdf_file(
@@ -107,7 +107,8 @@ pub fn export_cv_to_pdf_file(
         return Err(AppError::Validation("Export path cannot be empty.".into()));
     }
 
-    let pdf_bytes = services.pdf_layouts.render_pdf(layout_id, cv, page_size)?;
+    let pdf_bytes =
+        crate::services::template_service::render_cv_pdf(services, layout_id, cv, page_size)?;
     let path = Path::new(trimmed);
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {

@@ -10,7 +10,8 @@ import {
 import { ProfileView } from "./features/profile/ProfileView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { TailorModal } from "./features/tailor/TailorModal";
-import { DEFAULT_LAYOUT_ID } from "./layouts/registry";
+import { TemplatesView } from "./features/templates/TemplatesView";
+import { CV_LAYOUTS, DEFAULT_LAYOUT_ID } from "./layouts/registry";
 import { api, formatApiError } from "./services/api";
 import {
   createEmptyProfile,
@@ -19,6 +20,8 @@ import {
   type ApplicationStatus,
   type ApplicationSummary,
   type AppSettings,
+  type CustomCvTemplate,
+  type CustomCvTemplateInput,
   type OAuthAccountStatus,
   type OAuthSignInResult,
   type ProviderMetadata,
@@ -42,6 +45,7 @@ export function App() {
   const [applications, setApplications] = useState<ApplicationSummary[]>([]);
   const [selectedApplication, setSelectedApplication] =
     useState<ApplicationRecord | null>(null);
+  const [customTemplates, setCustomTemplates] = useState<CustomCvTemplate[]>([]);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
@@ -73,6 +77,11 @@ export function App() {
     setApplications(list);
   }, []);
 
+  const refreshCustomTemplates = useCallback(async () => {
+    const list = await api.listCustomTemplates();
+    setCustomTemplates(list);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function bootstrap() {
@@ -80,6 +89,7 @@ export function App() {
         const [
           loadedProfile,
           loadedApps,
+          loadedTemplates,
           loadedSettings,
           loadedProviders,
           loadedKeys,
@@ -88,6 +98,7 @@ export function App() {
         ] = await Promise.all([
           api.getProfile(),
           api.listApplications(),
+          api.listCustomTemplates(),
           api.getSettings(),
           api.listProviders(),
           api.listApiKeyStatuses(),
@@ -98,6 +109,7 @@ export function App() {
         if (cancelled) return;
         setProfile(loadedProfile);
         setApplications(loadedApps);
+        setCustomTemplates(loadedTemplates);
         setSettings(loadedSettings);
         setProviders(loadedProviders);
         setKeyStatuses(loadedKeys);
@@ -282,6 +294,41 @@ export function App() {
     }
   };
 
+  const handleSaveCustomTemplate = async (
+    input: CustomCvTemplateInput
+  ): Promise<CustomCvTemplate> => {
+    try {
+      const saved = await api.saveCustomTemplate(input);
+      await refreshCustomTemplates();
+      notify(`Saved template "${saved.name}".`);
+      return saved;
+    } catch (err) {
+      notify(formatApiError(err), "error");
+      throw err;
+    }
+  };
+
+  const handleDeleteCustomTemplate = async (id: string) => {
+    try {
+      await api.deleteCustomTemplate(id);
+      await refreshCustomTemplates();
+      if (settings.defaultLayoutId === id) {
+        const reloadedSettings = await api.getSettings();
+        setSettings(reloadedSettings);
+      }
+      notify("Custom template deleted.");
+    } catch (err) {
+      notify(formatApiError(err), "error");
+    }
+  };
+
+  const handleSetDefaultLayout = async (layoutId: string) => {
+    await handleSaveSettings({
+      ...settings,
+      defaultLayoutId: layoutId,
+    });
+  };
+
   const handleNavigate = (nextRoute: AppRoute) => {
     setRoute(nextRoute);
     if (nextRoute !== "applications") {
@@ -298,6 +345,7 @@ export function App() {
       <Sidebar
         activeRoute={route}
         applicationCount={applications.length}
+        templateCount={CV_LAYOUTS.length + customTemplates.length}
         profileReady={profileReady}
         securityStatus={securityStatus}
         onNavigate={handleNavigate}
@@ -321,9 +369,11 @@ export function App() {
         ) : route === "applications" && selectedApplication ? (
           <ApplicationWorkspace
             application={selectedApplication}
+            customTemplates={customTemplates}
             defaultPageSize={settings.pageSize}
             onBack={() => setSelectedApplication(null)}
             onUpdated={handleApplicationUpdated}
+            onOpenTemplates={() => setRoute("templates")}
             onNotify={notify}
           />
         ) : route === "applications" ? (
@@ -347,9 +397,28 @@ export function App() {
             onSave={(next) => handleSaveProfile(next)}
             onOpenImport={openImportModal}
           />
+        ) : route === "templates" ? (
+          <TemplatesView
+            profile={profile}
+            customTemplates={customTemplates}
+            defaultLayoutId={settings.defaultLayoutId}
+            defaultPageSize={settings.pageSize}
+            activeProviderId={settings.activeProviderId}
+            providers={providers}
+            providerConfigs={settings.providerConfigs}
+            keyStatuses={keyStatuses}
+            oauthStatuses={oauthStatuses}
+            onSaveTemplate={handleSaveCustomTemplate}
+            onDeleteTemplate={handleDeleteCustomTemplate}
+            onSetDefaultLayout={handleSetDefaultLayout}
+            onGoToSettings={() => setRoute("settings")}
+            onOpenOAuthManageUsage={handleOpenOAuthManageUsage}
+            onNotify={notify}
+          />
         ) : (
           <SettingsView
             settings={settings}
+            customTemplates={customTemplates}
             providers={providers}
             keyStatuses={keyStatuses}
             oauthStatuses={oauthStatuses}
