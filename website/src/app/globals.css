@@ -286,7 +286,7 @@ button:focus-visible {
   inset: 0;
   z-index: 45;
   background: var(--cream);
-  display: flex;
+  display: none;
   flex-direction: column;
   padding: 102px 24px 36px;
   overflow-y: auto;
@@ -2102,6 +2102,9 @@ footer {
   }
   .menu-button {
     display: inline-flex;
+  }
+  .mobile-overlay {
+    display: flex;
   }
 }
 

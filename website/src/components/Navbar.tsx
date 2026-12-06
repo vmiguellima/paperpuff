@@ -14,11 +14,19 @@ const NAV_ITEMS = [
   { href: "#privacy", label: "Privacy" },
 ];
 
+const MOBILE_NAV_MEDIA_QUERY = "(max-width: 860px)";
+
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!menuOpen) return;
+
+    const mobileNavQuery = window.matchMedia(MOBILE_NAV_MEDIA_QUERY);
+    if (!mobileNavQuery.matches) {
+      setMenuOpen(false);
+      return;
+    }
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -26,11 +34,17 @@ export function Navbar() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMenuOpen(false);
     };
+    const onViewportChange = (e: MediaQueryListEvent) => {
+      if (!e.matches) setMenuOpen(false);
+    };
+
     window.addEventListener("keydown", onKeyDown);
+    mobileNavQuery.addEventListener("change", onViewportChange);
 
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
+      mobileNavQuery.removeEventListener("change", onViewportChange);
     };
   }, [menuOpen]);
 
