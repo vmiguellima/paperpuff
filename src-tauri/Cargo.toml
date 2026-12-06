@@ -1,6 +1,6 @@
 [package]
 name = "paperpuff"
-version = "0.1.0"
+version = "0.1.1"
 description = "Paperpuff - A simple, white Tauri desktop app for tailoring CVs to job vacancies."
 authors = ["Paperpuff Contributors"]
 license = "MIT"
