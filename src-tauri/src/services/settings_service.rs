@@ -74,13 +74,17 @@ pub fn list_api_key_statuses(services: &AppServices) -> Vec<ApiKeyStatus> {
         .list_metadata()
         .into_iter()
         .map(|meta| {
-            let slot = provider_api_key_slot(&meta.id);
-            let configured = services
-                .secrets
-                .get_secret(&slot)
-                .ok()
-                .flatten()
-                .is_some_and(|s| !s.trim().is_empty());
+            let configured = if meta.is_offline {
+                false
+            } else {
+                let slot = provider_api_key_slot(&meta.id);
+                services
+                    .secrets
+                    .get_secret(&slot)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|s| !s.trim().is_empty())
+            };
             ApiKeyStatus {
                 provider_id: meta.id,
                 configured,

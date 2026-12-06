@@ -254,12 +254,15 @@ pub async fn sign_out_oauth(
 
     delete_session(services, provider_id)?;
 
-    if let Some(mut reg) = load_registration(services, provider_id) {
-        reg.needs_reauth = false;
-        let _ = save_registration(services, provider_id, &reg);
-    }
-
-    let reg = load_registration(services, provider_id);
+    let reg = if let Some(mut reg) = load_registration(services, provider_id) {
+        if reg.needs_reauth {
+            reg.needs_reauth = false;
+            let _ = save_registration(services, provider_id, &reg);
+        }
+        Some(reg)
+    } else {
+        None
+    };
     let status = disconnected_status(
         provider_id,
         descriptor.manage_usage_url,
