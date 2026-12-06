@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { siteConfig } from "@/config/site";
 import { PaperPuffBrandMark } from "./BrandMark";
+import { GitHubNavButton } from "./GitHubNavButton";
 
 interface LegalPageLayoutProps {
   activePage: "privacy" | "terms";
@@ -45,9 +46,7 @@ export function LegalPageLayout({
             >
               Terms of Service
             </Link>
-            <Link className="nav-cta" href="/#download">
-              Download free
-            </Link>
+            <GitHubNavButton />
           </nav>
         </div>
       </header>
