@@ -8,6 +8,7 @@ import {
   type DemoApplication,
   type DemoApplicationStatus,
 } from "@/lib/applicationsShowcaseData";
+import { TrackerStatusSelect } from "./TrackerStatusSelect";
 
 type InspectorTab = "details" | "cv" | "factcheck";
 
@@ -179,7 +180,6 @@ export function ApplicationsTrackerShowcase() {
             <div className="tracker-rows" role="list" aria-label="Tracked roles">
               {filtered.map((app) => {
                 const isSelected = app.id === selectedApp.id;
-                const statusMeta = getStatusMeta(app.status);
                 return (
                   <div
                     key={app.id}
@@ -202,36 +202,15 @@ export function ApplicationsTrackerShowcase() {
                     </button>
 
                     <div className="tracker-row-controls">
-                      <label
-                        htmlFor={`demo-status-${app.id}`}
-                        className="sr-only"
-                      >
-                        Status for {app.jobTitle} at {app.company}
-                      </label>
-                      <div className="tracker-select-wrap">
-                        <span
-                          className="tracker-dot"
-                          style={{ background: statusMeta.dotColor }}
-                          aria-hidden="true"
-                        />
-                        <select
-                          id={`demo-status-${app.id}`}
-                          className="tracker-status-select"
-                          value={app.status}
-                          onChange={(e) =>
-                            handleStatusChange(
-                              app.id,
-                              e.target.value as DemoApplicationStatus
-                            )
-                          }
-                        >
-                          {DEMO_STATUS_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <TrackerStatusSelect
+                        id={`demo-status-${app.id}`}
+                        ariaLabel={`Status for ${app.jobTitle} at ${app.company}`}
+                        value={app.status}
+                        options={DEMO_STATUS_OPTIONS}
+                        onValueChange={(nextStatus) =>
+                          handleStatusChange(app.id, nextStatus)
+                        }
+                      />
 
                       <button
                         type="button"
