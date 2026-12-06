@@ -8,7 +8,7 @@ export function HeroDownloadCta() {
 
   const directAsset =
     visitorOs === "macos"
-      ? release.macosApple
+      ? release.macosApple ?? release.macosIntel
       : visitorOs === "windows"
         ? release.windows
         : null;
