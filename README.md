@@ -73,13 +73,18 @@
 - **Bring Your Own AI - or Go 100% Offline**: Switch anytime between **Sign in with ChatGPT**, **OpenAI API Key**, **Anthropic (Claude)**, **Google Gemini**, **OpenAI-Compatible** endpoints (**Ollama**, **LM Studio**, **OpenRouter**, **Groq**), or the zero-network **Built-in Offline Matcher**.
 - **Instant Profile Prefill**: Drop an existing `.pdf`, `.docx`, `.txt`, or `.md` resume - or paste text - to prefill your master profile and review every section before saving.
 - **Strict Anti-Hallucination Grounding**: A deterministic Rust grounding layer (`src-tauri/src/ai/grounding.rs`) anchors every tailored role, employer, degree, date, skill, and language to verified profile IDs, blocks invented claims, and lists missing requirements transparently in the **Fact Check** tab.
-- **Side-by-Side Live Editor & Crisp Vector PDF Export**: Edit tailored bullets inline next to a real-time paper preview (`A4` / `US Letter`) and export crisp, text-selectable vector PDFs with embedded Liberation Sans fonts and exact PDF EM wrapping.
+- **CV Templates, Visual Style Studio & AI Template Generator**:
+  - Start with two curated built-in layouts - **Classic Editorial** (single-column, ATS-clean) and **Modern Executive** (two-column architectural sidebar) - or try the live playground at [paperpuff.me/templates](https://paperpuff.me/templates).
+  - Customize structure (single-column or left/right sidebar), 4 header styles, 4 section heading styles, 6 curated palettes + custom `#RRGGBB` color pickers, 3 bundled font pairings (**Liberation Sans**, **Liberation Serif**, and **Editorial Pairing**), skill displays, bullet markers, spacing/typography sliders, and section order in the **Templates** studio.
+  - Generate or iteratively refine custom templates from a plain-English style prompt using any connected AI provider or the zero-network offline style synthesizer - with a closed declarative JSON schema (zero raw HTML/CSS/JS injection), automatic **WCAG 2.1 AA** contrast checks, and zero personal CV data sent to AI.
+  - Save up to 50 custom templates locally, set a default layout, or swap templates per application.
+- **Side-by-Side Live Editor & 1:1 Vector PDF Export**: Edit tailored bullets inline next to a real-time paper preview (`A4` / `US Letter`) and export crisp, text-selectable vector PDFs with embedded Liberation Sans & Liberation Serif fonts, ISO 32000 EM font wrapping, and multi-page sidebar continuity.
 - **Application Tracker**: Track every role alongside its job posting details, tailored CV snapshot, status (`Draft`, `Applied`, `Interviewing`, `Offer`, `Rejected`, `Withdrawn`), applied date, and notes.
 - **Local-First Security & OS Keyring**:
   - API keys and OAuth tokens live exclusively in **macOS Keychain**, **Windows Credential Manager**, or **Linux Secret Service** (`me.paperpuff.app`) - never written to SQLite or exposed to the WebView.
-  - Profile and application data are encrypted at rest with **AES-256-GCM** and owner-only permissions (`0700`/`0600`).
+  - Profile, application, and custom template records are encrypted at rest with **AES-256-GCM** and owner-only permissions (`0700`/`0600`).
   - Built-in SSRF URL guard protects public job posting fetches.
-- **Extensible Interfaces**: Clean trait registries for AI providers (`AiProvider`), browser OAuth providers (`OAuthProvider` - ready for Claude & Gemini), and CV layouts (`CvLayoutDefinition` + `PdfLayoutRenderer`).
+- **Extensible Interfaces**: Clean trait registries for AI providers (`AiProvider`), browser OAuth providers (`OAuthProvider` - ready for Claude & Gemini), and CV layouts (`CvLayoutDefinition` + `PdfLayoutRenderer` + declarative `CvTemplateStyle`).
 
 ---
 
@@ -99,9 +104,10 @@ Grab the latest prebuilt desktop installer from [GitHub Releases](https://github
 
 Full guides live in [`docs/`](docs/):
 
-- [**Getting Started**](docs/getting-started.md) - Installing Paperpuff, connecting ChatGPT or local AI, prefilling your profile, and exporting your first tailored PDF.
+- [**Getting Started**](docs/getting-started.md) - Installing Paperpuff, connecting ChatGPT or local AI, prefilling your profile, customizing templates, and exporting your first tailored PDF.
+- [**CV Templates & AI Template Studio**](docs/templates.md) - Built-in **Classic Editorial** and **Modern Executive** layouts, visual Style Studio controls, online & offline AI template generation, WCAG contrast checks, and 1:1 vector PDF parity.
 - [**AI Providers & Extensible OAuth**](docs/ai-providers-and-oauth.md) - How Sign in with ChatGPT works under the hood, configuring API keys / Ollama, and adding new `AiProvider` or `OAuthProvider` integrations (e.g., Claude or Gemini).
-- [**Architecture & Security**](docs/architecture-and-security.md) - Layered Tauri v2 + Rust architecture, OS credential store, AES-256-GCM encryption, SSRF guard, factual grounding engine, and adding CV layouts.
+- [**Architecture & Security**](docs/architecture-and-security.md) - Layered Tauri v2 + Rust architecture, OS credential store, AES-256-GCM encryption, SSRF guard, factual grounding engine, declarative template security, and adding CV layouts.
 - [**Building & Releasing**](docs/releasing.md) - GitHub Actions macOS & Windows release workflow, tagging releases, and optional Apple code signing / notarization.
 
 ---

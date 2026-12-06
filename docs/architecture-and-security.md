@@ -11,23 +11,28 @@ src/                          # React 19 + TypeScript + Vanilla CSS frontend
 ├── services/api.ts           # Typed Tauri IPC gateway
 ├── layouts/                  # Extensible CV preview layout registry
 │   ├── types.ts              # CvLayoutDefinition interface
-│   ├── registry.ts           # Layout registration
-│   └── classic-editorial/    # Classic Editorial preview component & CSS
+│   ├── registry.ts           # Built-in & custom template layout resolution
+│   ├── templateStyleTokens.ts # Declarative style presets, palettes & contrast helpers
+│   ├── classic-editorial/    # Classic Editorial preview component & CSS
+│   ├── modern-executive/     # Modern Executive two-column preview component
+│   └── configurable/         # ConfigurableTemplateLayout & CSS variables engine
 ├── components/               # Accessible UI primitives (Radix Select, Modal, ConfirmDialog)
-├── features/                 # Feature slices (navigation, profile, tailor, applications, settings)
+├── features/                 # Feature slices (navigation, profile, templates, tailor, applications, settings)
 └── styles/                   # Vanilla CSS design tokens, base, layout, components, print
 
-src-tauri/src/                # Rust Tauri v2 backend
-├── domain/                   # Pure domain models & validation
-├── security/                 # SecretStore (OS keyring), AES-256-GCM cipher, URL/SSRF guard
-├── storage/                  # StorageRepository trait + encrypted SQLite repository
-├── parser/                   # CV file parser (PDF, DOCX, TXT, MD) & offline extractor
-├── scraper/                  # SSRF-safe HTTP fetcher + HTML / JSON-LD JobPosting parser
-├── auth/                     # OAuthProvider trait, OAuthProviderRegistry, PKCE, loopback, ChatGPT OAuth
-├── ai/                       # AiProvider trait, ProviderRegistry, prompts, grounding engine, providers
-├── pdf/                      # PdfLayoutRenderer trait, PdfLayoutRegistry, EM font measurement, Classic Editorial PDF
-├── services/                 # Application orchestration services
-└── commands/                 # Thin Tauri IPC command handlers
+src-tauri/
+├── assets/fonts/             # Embedded Liberation Sans & Liberation Serif TrueType fonts
+└── src/                      # Rust Tauri v2 backend
+    ├── domain/               # Pure domain models, validation & CvTemplateStyle WCAG sanitizer
+    ├── security/             # SecretStore (OS keyring), AES-256-GCM cipher, URL/SSRF guard
+    ├── storage/              # StorageRepository trait + encrypted SQLite repository
+    ├── parser/               # CV file parser (PDF, DOCX, TXT, MD) & offline extractor
+    ├── scraper/              # SSRF-safe HTTP fetcher + HTML / JSON-LD JobPosting parser
+    ├── auth/                 # OAuthProvider trait, OAuthProviderRegistry, PKCE, loopback, ChatGPT OAuth
+    ├── ai/                   # AiProvider trait, ProviderRegistry, prompts, grounding engine, providers
+    ├── pdf/                  # PdfLayoutRenderer trait, PdfLayoutRegistry, EM font measurement, canvas, built-in & styled PDF renderers
+    ├── services/             # Application & template orchestration services
+    └── commands/             # Thin Tauri IPC command handlers
 
 website/                      # Next.js 15 static-export showcase website (PaperPuff.me)
 ```
@@ -38,7 +43,7 @@ website/                      # Next.js 15 static-export showcase website (Paper
 | :--- | :--- |
 | **API Keys & OAuth Tokens** | Stored exclusively in the OS credential store (**macOS Keychain**, **Windows Credential Manager**, or **Linux Secret Service**) under bundle service `me.paperpuff.app`. Never written to SQLite or returned over IPC. |
 | **Log & Debug Safety** | `OAuthSecretSession` and `ProviderRuntimeConfig` implement custom redacted `Debug` formatting so tokens and API keys never appear in logs or panics. |
-| **At-Rest Data Encryption** | Profile and application records in `paperpuff.db` are encrypted with **AES-256-GCM** using a 256-bit device key stored in the OS credential store, with owner-only filesystem permissions (`0700`/`0600` on Unix). |
+| **At-Rest Data Encryption** | Profile, application, and custom template records in `paperpuff.db` are encrypted with **AES-256-GCM** using a 256-bit device key stored in the OS credential store, with owner-only filesystem permissions (`0700`/`0600` on Unix). |
 | **Job URL Scraping (SSRF Guard)** | Enforces `http`/`https` schemes and blocks loopback, private RFC 1918, link-local, and metadata IP ranges before fetching public job postings. |
 | **OAuth Loopback Callback** | Binds ephemerally to `127.0.0.1:0` only during an active sign-in, validates CSRF `state`, OIDC `nonce`, and JWKS JWT signatures, and supports immediate user cancellation. |
 | **Least-Privilege Capabilities** | Tauri capabilities (`src-tauri/capabilities/default.json`) grant only `core:default`, `dialog:allow-open`, and `dialog:allow-save`. External browser launches are strictly backend-controlled for verified `https://` URLs. |
@@ -54,7 +59,7 @@ Every AI provider output passes through `src-tauri/src/ai/grounding.rs` before a
 
 ## CV Templates & Adding New Layouts
 
-Paperpuff ships with two built-in layouts - **Classic Editorial** (`classic-editorial`, single-column) and **Modern Executive** (`modern-executive`, two-column architectural sidebar) - plus the **Templates Studio** (`src/features/templates/`) for custom declarative styling and AI template generation, persisted in encrypted SQLite (`custom_templates`) and rendered identically in React preview (`ConfigurableTemplateLayout`) and native Rust PDF export (`src-tauri/src/pdf/styled_renderer.rs`).
+Paperpuff ships with two built-in layouts - **Classic Editorial** (`classic-editorial`, single-column) and **Modern Executive** (`modern-executive`, two-column architectural sidebar) - plus the **Template Studio** (`src/features/templates/`) for custom declarative styling and AI template generation, persisted in encrypted SQLite (`custom_templates`) and rendered identically in React preview (`ConfigurableTemplateLayout`) and native Rust PDF export (`src-tauri/src/pdf/styled_renderer.rs`). See [CV Templates & AI Template Studio](templates.md) for the full schema and user guide.
 
 To add another built-in CV layout:
 
