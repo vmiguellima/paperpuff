@@ -272,7 +272,7 @@ fn parse_experiences(lines: &[&str]) -> Vec<RawExtractedExperience> {
             let without_dates = date_re
                 .replace(line, "")
                 .trim()
-                .trim_matches(|c: char| matches!(c, '|' | '·' | '-' | '–' | '—' | '(' | ')' | ','))
+                .trim_matches(|c: char| matches!(c, '|' | '·' | '-' | '–' | '\u{2014}' | '(' | ')' | ','))
                 .trim()
                 .to_string();
 
