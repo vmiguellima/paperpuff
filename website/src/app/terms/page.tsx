@@ -3,10 +3,33 @@ import Link from "next/link";
 import { LegalPageLayout } from "@/components/LegalPageLayout";
 import { siteConfig } from "@/config/site";
 
+const pageTitle = "Terms of Service - PaperPuff";
+const pageDescription =
+  "Simple, clear Terms of Service for PaperPuff desktop app and website.";
+
 export const metadata: Metadata = {
-  title: "Terms of Service - PaperPuff",
-  description:
-    "Simple, clear Terms of Service for PaperPuff desktop app and website.",
+  title: pageTitle,
+  description: pageDescription,
+  openGraph: {
+    title: pageTitle,
+    description: pageDescription,
+    url: "/terms",
+    siteName: siteConfig.name,
+    locale: "en_US",
+    type: "website",
+    images: [siteConfig.ogImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: pageTitle,
+    description: pageDescription,
+    images: [
+      {
+        url: siteConfig.ogImage.url,
+        alt: siteConfig.ogImage.alt,
+      },
+    ],
+  },
 };
 
 export default function TermsOfServicePage() {
