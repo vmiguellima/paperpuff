@@ -1,0 +1,157 @@
+.cv-paper-sheet {
+  background: #ffffff;
+  color: #111827;
+  box-shadow: var(--shadow-paper);
+  border: 1px solid var(--border-subtle);
+  width: 210mm;
+  min-height: 297mm;
+  padding: 18mm;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Liberation Sans",
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.45;
+  transform-origin: top center;
+}
+
+.cv-paper-sheet.page-letter {
+  width: 215.9mm;
+  min-height: 279.4mm;
+}
+
+/* Classic Editorial Layout Typography */
+.ce-header {
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid #18181b;
+  margin-bottom: 18px;
+}
+
+.ce-name {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111827;
+  line-height: 1.2;
+}
+
+.ce-headline {
+  font-size: 13.5px;
+  font-weight: 450;
+  color: #4b5563;
+  margin-top: 4px;
+}
+
+.ce-contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: #6b7280;
+}
+
+.ce-contact-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ce-contact-item:not(:last-child)::after {
+  content: "·";
+  color: #9ca3af;
+}
+
+.ce-section {
+  margin-bottom: 18px;
+}
+
+.ce-section:last-child {
+  margin-bottom: 0;
+}
+
+.ce-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #374151;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #d1d5db;
+  margin-bottom: 10px;
+}
+
+.ce-summary {
+  font-size: 12.5px;
+  color: #1f2937;
+  line-height: 1.55;
+}
+
+.ce-entry {
+  margin-bottom: 13px;
+  break-inside: avoid;
+}
+
+.ce-entry:last-child {
+  margin-bottom: 0;
+}
+
+.ce-entry-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ce-entry-role {
+  font-size: 13px;
+  font-weight: 650;
+  color: #111827;
+}
+
+.ce-entry-dates {
+  font-size: 11.5px;
+  color: #6b7280;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ce-entry-org {
+  font-size: 12px;
+  font-style: italic;
+  color: #4b5563;
+  margin-top: 1px;
+}
+
+.ce-bullets {
+  margin-top: 6px;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ce-bullets li {
+  font-size: 12.2px;
+  color: #1f2937;
+  line-height: 1.48;
+}
+
+.ce-skills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ce-skill-row {
+  font-size: 12.2px;
+  color: #1f2937;
+  line-height: 1.48;
+}
+
+.ce-skill-cat {
+  font-weight: 650;
+  color: #111827;
+}
+
+.ce-languages {
+  font-size: 12.2px;
+  color: #1f2937;
+}

@@ -1,0 +1,137 @@
+name: Build & Release Desktop App (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag to create/attach (leave empty for build-only artifact run)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish release immediately (unchecked = draft release)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-desktop:
+    name: Build (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: "macOS Apple Silicon"
+            platform: macos-latest
+            rust_target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin --bundles dmg"
+            artifact_paths: "src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg"
+          - label: "macOS Intel"
+            platform: macos-latest
+            rust_target: x86_64-apple-darwin
+            args: "--target x86_64-apple-darwin --bundles dmg"
+            artifact_paths: "src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg"
+          - label: "Windows x64"
+            platform: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            args: "--target x86_64-pc-windows-msvc --bundles nsis,msi"
+            artifact_paths: |
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Resolve release mode
+        id: release_mode
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            echo "tag_name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${{ inputs.tag_name }}" ]]; then
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            echo "tag_name=${{ inputs.tag_name }}" >> "$GITHUB_OUTPUT"
+            if [[ "${{ inputs.publish_release }}" == "true" ]]; then
+              echo "draft=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "draft=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            echo "tag_name=" >> "$GITHUB_OUTPUT"
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build & attach installers to GitHub Release
+        if: steps.release_mode.outputs.is_release == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional Apple signing & notarization secrets (configure when ready to notarize macOS builds)
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tagName: ${{ steps.release_mode.outputs.tag_name }}
+          releaseName: "Paperpuff ${{ steps.release_mode.outputs.tag_name }}"
+          releaseBody: |
+            ## Paperpuff ${{ steps.release_mode.outputs.tag_name }}
+
+            Download the installer for your computer below - no coding or GitHub account required:
+
+            - **macOS (Apple Silicon - M1/M2/M3/M4)**: `*_aarch64.dmg`
+            - **macOS (Intel)**: `*_x64.dmg`
+            - **Windows (64-bit)**: `*_x64-setup.exe` (recommended) or `*.msi`
+
+            Once published, these installers are automatically linked on the Paperpuff website.
+          releaseDraft: ${{ steps.release_mode.outputs.draft == 'true' }}
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      - name: Build installers (workflow_dispatch build-only run)
+        if: steps.release_mode.outputs.is_release != 'true'
+        run: npm run tauri build -- ${{ matrix.args }}
+
+      - name: Upload installers as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: paperpuff-${{ matrix.rust_target }}
+          path: ${{ matrix.artifact_paths }}
+          if-no-files-found: error
+          retention-days: 14

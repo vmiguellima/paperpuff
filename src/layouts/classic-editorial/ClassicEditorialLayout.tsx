@@ -1,0 +1,162 @@
+import type { CvLayoutProps } from "../types";
+import "./classic-editorial.css";
+
+function formatDateRange(start: string, end: string | null, current: boolean): string {
+  const s = start.trim();
+  const e = current ? "Present" : (end ?? "").trim();
+  if (!s && !e) return "";
+  if (s && !e) return s;
+  if (!s && e) return e;
+  return `${s} – ${e}`;
+}
+
+export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
+  const { contact, targetRole, summary, experiences, education, skills, languages } = document;
+
+  const contactItems = [
+    contact.location,
+    contact.email,
+    contact.phone,
+    contact.website,
+    contact.linkedin,
+    contact.github,
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const visibleExperiences = experiences.filter((e) => e.included);
+  const visibleEducation = education.filter((e) => e.included);
+  const visibleSkills = skills.filter((s) => s.included);
+  const visibleLanguages = languages.filter((l) => l.included);
+
+  // Group skills cleanly by category while preserving user order.
+  const skillsByCategory = new Map<string, string[]>();
+  for (const skill of visibleSkills) {
+    const category = skill.category.trim() || "Core";
+    const list = skillsByCategory.get(category) ?? [];
+    list.push(skill.name);
+    skillsByCategory.set(category, list);
+  }
+
+  return (
+    <article
+      className={`cv-paper-sheet ${pageSize === "letter" ? "page-letter" : "page-a4"}`}
+      aria-label="CV document preview"
+    >
+      <header className="ce-header">
+        <div className="ce-name">{contact.fullName.trim() || "Your Name"}</div>
+        {(targetRole.trim() || contact.headline.trim()) && (
+          <div className="ce-headline">
+            {targetRole.trim() || contact.headline.trim()}
+          </div>
+        )}
+        {contactItems.length > 0 && (
+          <div className="ce-contact-row">
+            {contactItems.map((item, idx) => (
+              <span key={idx} className="ce-contact-item">
+                {item}
+              </span>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {summary.trim() && (
+        <section className="ce-section" aria-label="Profile Summary">
+          <h2 className="ce-section-title">Profile</h2>
+          <p className="ce-summary">{summary.trim()}</p>
+        </section>
+      )}
+
+      {visibleExperiences.length > 0 && (
+        <section className="ce-section" aria-label="Experience">
+          <h2 className="ce-section-title">Experience</h2>
+          {visibleExperiences.map((exp) => {
+            const dates = formatDateRange(exp.startDate, exp.endDate, exp.current);
+            const orgParts = [exp.company, exp.location].map((s) => s.trim()).filter(Boolean);
+            return (
+              <div key={exp.sourceId} className="ce-entry">
+                <div className="ce-entry-top">
+                  <div className="ce-entry-role">{exp.role}</div>
+                  {dates && <div className="ce-entry-dates">{dates}</div>}
+                </div>
+                {orgParts.length > 0 && (
+                  <div className="ce-entry-org">{orgParts.join(" · ")}</div>
+                )}
+                {exp.highlights.filter((h) => h.trim()).length > 0 && (
+                  <ul className="ce-bullets">
+                    {exp.highlights
+                      .filter((h) => h.trim())
+                      .map((bullet, idx) => (
+                        <li key={idx}>{bullet}</li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {visibleEducation.length > 0 && (
+        <section className="ce-section" aria-label="Education">
+          <h2 className="ce-section-title">Education</h2>
+          {visibleEducation.map((edu) => {
+            const dates = formatDateRange(edu.startDate, edu.endDate, false);
+            const title = edu.fieldOfStudy.trim()
+              ? `${edu.degree}, ${edu.fieldOfStudy}`
+              : edu.degree;
+            const metaParts = [edu.institution, edu.location, edu.honors]
+              .map((s) => s.trim())
+              .filter(Boolean);
+            return (
+              <div key={edu.sourceId} className="ce-entry">
+                <div className="ce-entry-top">
+                  <div className="ce-entry-role">{title}</div>
+                  {dates && <div className="ce-entry-dates">{dates}</div>}
+                </div>
+                {metaParts.length > 0 && (
+                  <div className="ce-entry-org">{metaParts.join(" · ")}</div>
+                )}
+                {edu.highlights.filter((h) => h.trim()).length > 0 && (
+                  <ul className="ce-bullets">
+                    {edu.highlights
+                      .filter((h) => h.trim())
+                      .map((bullet, idx) => (
+                        <li key={idx}>{bullet}</li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {skillsByCategory.size > 0 && (
+        <section className="ce-section" aria-label="Skills">
+          <h2 className="ce-section-title">Skills</h2>
+          <div className="ce-skills-list">
+            {Array.from(skillsByCategory.entries()).map(([category, items]) => (
+              <div key={category} className="ce-skill-row">
+                <span className="ce-skill-cat">{category}: </span>
+                <span>{items.join(", ")}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {visibleLanguages.length > 0 && (
+        <section className="ce-section" aria-label="Languages">
+          <h2 className="ce-section-title">Languages</h2>
+          <p className="ce-languages">
+            {visibleLanguages
+              .map((l) => (l.proficiency.trim() ? `${l.name} (${l.proficiency})` : l.name))
+              .join("   ·   ")}
+          </p>
+        </section>
+      )}
+    </article>
+  );
+}

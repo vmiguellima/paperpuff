@@ -1,0 +1,343 @@
+export type ApplicationStatus =
+  | "draft"
+  | "applied"
+  | "interviewing"
+  | "offer"
+  | "rejected"
+  | "withdrawn";
+
+export type PageSize = "a4" | "letter";
+
+export interface ContactInfo {
+  fullName: string;
+  headline: string;
+  email: string;
+  phone: string;
+  location: string;
+  website: string;
+  linkedin: string;
+  github: string;
+}
+
+export interface ExperienceItem {
+  id: string;
+  role: string;
+  company: string;
+  location: string;
+  startDate: string;
+  endDate: string | null;
+  current: boolean;
+  summary: string;
+  highlights: string[];
+  technologies: string[];
+}
+
+export interface EducationItem {
+  id: string;
+  degree: string;
+  fieldOfStudy: string;
+  institution: string;
+  location: string;
+  startDate: string;
+  endDate: string | null;
+  honors: string;
+  highlights: string[];
+}
+
+export interface SkillItem {
+  id: string;
+  name: string;
+  category: string;
+  proficiency: string | null;
+}
+
+export interface LanguageItem {
+  id: string;
+  name: string;
+  proficiency: string;
+}
+
+export interface UserProfile {
+  contact: ContactInfo;
+  summary: string;
+  experiences: ExperienceItem[];
+  education: EducationItem[];
+  skills: SkillItem[];
+  languages: LanguageItem[];
+  updatedAt: string;
+}
+
+export interface ScrapedJobPage {
+  url: string;
+  finalUrl: string;
+  pageTitle: string;
+  extractedText: string;
+  fetchedAt: string;
+}
+
+export interface JobPosting {
+  url: string;
+  title: string;
+  company: string;
+  location: string;
+  employmentType: string;
+  description: string;
+  requirements: string[];
+  responsibilities: string[];
+  fetchedAt: string;
+}
+
+export interface TailoredExperience {
+  sourceId: string;
+  role: string;
+  company: string;
+  location: string;
+  startDate: string;
+  endDate: string | null;
+  current: boolean;
+  highlights: string[];
+  included: boolean;
+}
+
+export interface TailoredEducation {
+  sourceId: string;
+  degree: string;
+  fieldOfStudy: string;
+  institution: string;
+  location: string;
+  startDate: string;
+  endDate: string | null;
+  honors: string;
+  highlights: string[];
+  included: boolean;
+}
+
+export interface TailoredSkill {
+  sourceId: string;
+  name: string;
+  category: string;
+  included: boolean;
+}
+
+export interface TailoredLanguage {
+  sourceId: string;
+  name: string;
+  proficiency: string;
+  included: boolean;
+}
+
+export interface GroundingReport {
+  matchedStrengths: string[];
+  missingRequirements: string[];
+  integrityNotes: string[];
+  verifiedSourceCount: number;
+}
+
+export interface CvDocument {
+  contact: ContactInfo;
+  targetRole: string;
+  summary: string;
+  experiences: TailoredExperience[];
+  education: TailoredEducation[];
+  skills: TailoredSkill[];
+  languages: TailoredLanguage[];
+}
+
+export interface CvLayoutMeta {
+  id: string;
+  name: string;
+  description: string;
+  pageSize: string;
+}
+
+export interface ApplicationRecord {
+  id: string;
+  job: JobPosting;
+  tailoredCv: CvDocument;
+  layoutId: string;
+  groundingReport: GroundingReport;
+  status: ApplicationStatus;
+  appliedDate: string;
+  notes: string;
+  providerUsed: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationSummary {
+  id: string;
+  jobTitle: string;
+  company: string;
+  location: string;
+  jobUrl: string;
+  status: ApplicationStatus;
+  appliedDate: string;
+  layoutId: string;
+  updatedAt: string;
+}
+
+export type ProviderAuthMethod = "apiKey" | "oauth";
+
+export interface ProviderConfig {
+  model: string;
+  baseUrl: string | null;
+  authMethod?: ProviderAuthMethod;
+}
+
+export interface AppSettings {
+  activeProviderId: string;
+  defaultLayoutId: string;
+  pageSize: PageSize;
+  providerConfigs: Record<string, ProviderConfig>;
+}
+
+export interface OAuthProviderDescriptor {
+  brandId: string;
+  authMethodLabel: string;
+  signInButtonLabel: string;
+  connectedBadgeLabel: string;
+  description: string;
+  manageUsageUrl: string | null;
+}
+
+export interface ProviderMetadata {
+  id: string;
+  name: string;
+  description: string;
+  defaultModel: string;
+  suggestedModels: string[];
+  requiresApiKey: boolean;
+  supportsCustomBaseUrl: boolean;
+  defaultBaseUrl: string | null;
+  isOffline: boolean;
+  oauth: OAuthProviderDescriptor | null;
+}
+
+export interface ApiKeyStatus {
+  providerId: string;
+  configured: boolean;
+  storageBackend: string;
+}
+
+export interface OAuthAccountStatus {
+  providerId: string;
+  supported: boolean;
+  connected: boolean;
+  accountLabel: string | null;
+  planUsageEnabled: boolean;
+  needsReauth: boolean;
+  manageUsageUrl: string | null;
+  storageBackend: string;
+}
+
+export interface OAuthModelOption {
+  id: string;
+  displayName: string;
+}
+
+export interface OAuthSignInResult {
+  status: OAuthAccountStatus;
+  models: OAuthModelOption[];
+  settings: AppSettings;
+}
+
+export interface OAuthSignOutResult {
+  status: OAuthAccountStatus;
+  remoteRevocationConfirmed: boolean;
+  message: string;
+}
+
+export interface SecurityStatus {
+  credentialStoreName: string;
+  credentialStoreAvailable: boolean;
+  dataEncryptedAtRest: boolean;
+  storagePath: string;
+  note: string;
+}
+
+/**
+ * Returns the effective authentication method for a provider based on saved settings and provider capabilities.
+ */
+export function getEffectiveAuthMethod(
+  provider: ProviderMetadata | undefined,
+  config: ProviderConfig | undefined
+): ProviderAuthMethod {
+  if (provider?.oauth && config?.authMethod === "oauth") {
+    return "oauth";
+  }
+  return "apiKey";
+}
+
+/**
+ * Returns true if the given provider has valid credentials (OAuth session or API key) or does not require credentials.
+ */
+export function isProviderConfigured(
+  provider: ProviderMetadata | undefined,
+  config: ProviderConfig | undefined,
+  keyStatus: ApiKeyStatus | undefined,
+  oauthStatus: OAuthAccountStatus | undefined
+): boolean {
+  if (!provider || provider.isOffline) {
+    return true;
+  }
+  const authMethod = getEffectiveAuthMethod(provider, config);
+  if (authMethod === "oauth") {
+    return Boolean(
+      oauthStatus?.connected &&
+        oauthStatus.planUsageEnabled &&
+        !oauthStatus.needsReauth
+    );
+  }
+  if (!provider.requiresApiKey) {
+    return true;
+  }
+  return Boolean(keyStatus?.configured);
+}
+
+export interface ParsedCvFile {
+  fileName: string;
+  format: string;
+  byteSize: number;
+  characterCount: number;
+  extractedText: string;
+}
+
+export interface ExtractedProfilePreview {
+  profile: UserProfile;
+  providerUsed: string;
+  warnings: string[];
+}
+
+export const APPLICATION_STATUS_OPTIONS: {
+  value: ApplicationStatus;
+  label: string;
+  dotColor: string;
+}[] = [
+  { value: "draft", label: "Draft", dotColor: "var(--status-draft-dot)" },
+  { value: "applied", label: "Applied", dotColor: "var(--status-applied-dot)" },
+  { value: "interviewing", label: "Interviewing", dotColor: "var(--status-interviewing-dot)" },
+  { value: "offer", label: "Offer", dotColor: "var(--status-offer-dot)" },
+  { value: "rejected", label: "Rejected", dotColor: "var(--status-rejected-dot)" },
+  { value: "withdrawn", label: "Withdrawn", dotColor: "var(--status-withdrawn-dot)" },
+];
+
+export function createEmptyProfile(): UserProfile {
+  return {
+    contact: {
+      fullName: "",
+      headline: "",
+      email: "",
+      phone: "",
+      location: "",
+      website: "",
+      linkedin: "",
+      github: "",
+    },
+    summary: "",
+    experiences: [],
+    education: [],
+    skills: [],
+    languages: [],
+    updatedAt: "",
+  };
+}

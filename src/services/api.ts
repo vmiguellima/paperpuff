@@ -1,0 +1,231 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import type {
+  ApiKeyStatus,
+  ApplicationRecord,
+  ApplicationStatus,
+  ApplicationSummary,
+  AppSettings,
+  CvDocument,
+  CvLayoutMeta,
+  ExtractedProfilePreview,
+  JobPosting,
+  OAuthAccountStatus,
+  OAuthModelOption,
+  OAuthSignInResult,
+  OAuthSignOutResult,
+  PageSize,
+  ParsedCvFile,
+  ProviderMetadata,
+  ScrapedJobPage,
+  SecurityStatus,
+  UserProfile,
+} from "../types/domain";
+
+export interface ApiErrorPayload {
+  code: string;
+  message: string;
+}
+
+export function formatApiError(err: unknown): string {
+  if (typeof err === "string") {
+    return err;
+  }
+  if (err && typeof err === "object") {
+    const maybePayload = err as Partial<ApiErrorPayload>;
+    if (typeof maybePayload.message === "string") {
+      return maybePayload.message;
+    }
+    if ("message" in err && typeof (err as Error).message === "string") {
+      return (err as Error).message;
+    }
+  }
+  return "An unexpected error occurred. Please try again.";
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function callCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (err) {
+    throw new Error(formatApiError(err));
+  }
+}
+
+/**
+ * Typed IPC gateway separating UI components from Tauri command bindings.
+ */
+export const api = {
+  // Profile
+  getProfile: () => callCommand<UserProfile>("get_profile"),
+  saveProfile: (profile: UserProfile) =>
+    callCommand<UserProfile>("save_profile", { profile }),
+  pickAndParseCvFile: async (): Promise<ParsedCvFile | null> => {
+    const selected = await open({
+      title: "Select an existing CV to prefill your profile",
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: "CV Documents",
+          extensions: ["pdf", "docx", "txt", "md"],
+        },
+      ],
+    });
+    if (!selected || Array.isArray(selected)) {
+      return null;
+    }
+    return callCommand<ParsedCvFile>("parse_cv_file_path", { path: selected });
+  },
+  parseCvFileBytes: async (file: File): Promise<ParsedCvFile> => {
+    const buffer = await file.arrayBuffer();
+    const bytes = Array.from(new Uint8Array(buffer));
+    return callCommand<ParsedCvFile>("parse_cv_file_bytes", {
+      fileName: file.name,
+      bytes,
+    });
+  },
+  extractProfileFromCvText: (
+    rawText: string,
+    fileName?: string | null,
+    providerId?: string | null
+  ) =>
+    callCommand<ExtractedProfilePreview>("extract_profile_from_cv_text", {
+      rawText,
+      fileName: fileName ?? null,
+      providerId: providerId ?? null,
+    }),
+
+  // Applications
+  listApplications: () => callCommand<ApplicationSummary[]>("list_applications"),
+  getApplication: (id: string) =>
+    callCommand<ApplicationRecord>("get_application", { id }),
+  updateApplicationStatus: (
+    id: string,
+    status: ApplicationStatus,
+    appliedDate?: string
+  ) =>
+    callCommand<ApplicationRecord>("update_application_status", {
+      id,
+      status,
+      appliedDate: appliedDate ?? null,
+    }),
+  updateApplicationCv: (id: string, tailoredCv: CvDocument, layoutId?: string) =>
+    callCommand<ApplicationRecord>("update_application_cv", {
+      id,
+      tailoredCv,
+      layoutId: layoutId ?? null,
+    }),
+  updateApplicationDetails: (
+    id: string,
+    job: JobPosting,
+    status: ApplicationStatus,
+    appliedDate: string,
+    notes: string
+  ) =>
+    callCommand<ApplicationRecord>("update_application_details", {
+      id,
+      job,
+      status,
+      appliedDate,
+      notes,
+    }),
+  deleteApplication: (id: string) =>
+    callCommand<void>("delete_application", { id }),
+
+  // Scraping & Tailoring
+  scrapeJobUrl: (url: string) =>
+    callCommand<ScrapedJobPage>("scrape_job_url", { url }),
+  extractJobDetails: (
+    url: string,
+    pageTitle: string,
+    rawText: string,
+    providerId?: string
+  ) =>
+    callCommand<JobPosting>("extract_job_details", {
+      url,
+      pageTitle,
+      rawText,
+      providerId: providerId ?? null,
+    }),
+  createTailoredApplication: (
+    job: JobPosting,
+    layoutId?: string,
+    providerId?: string
+  ) =>
+    callCommand<ApplicationRecord>("create_tailored_application", {
+      job,
+      layoutId: layoutId ?? null,
+      providerId: providerId ?? null,
+    }),
+  retailorApplication: (id: string, providerId?: string) =>
+    callCommand<ApplicationRecord>("retailor_application", {
+      id,
+      providerId: providerId ?? null,
+    }),
+
+  // Settings & Security
+  getSettings: () => callCommand<AppSettings>("get_settings"),
+  saveSettings: (settings: AppSettings) =>
+    callCommand<AppSettings>("save_settings", { settings }),
+  listProviders: () => callCommand<ProviderMetadata[]>("list_providers"),
+  listApiKeyStatuses: () => callCommand<ApiKeyStatus[]>("list_api_key_statuses"),
+  setProviderApiKey: (providerId: string, apiKey: string) =>
+    callCommand<ApiKeyStatus>("set_provider_api_key", { providerId, apiKey }),
+  deleteProviderApiKey: (providerId: string) =>
+    callCommand<ApiKeyStatus>("delete_provider_api_key", { providerId }),
+  listOAuthStatuses: () => callCommand<OAuthAccountStatus[]>("list_oauth_statuses"),
+  startOAuthSignIn: (providerId: string, forceConsent?: boolean) =>
+    callCommand<OAuthSignInResult>("start_oauth_sign_in", {
+      providerId,
+      forceConsent: forceConsent ?? false,
+    }),
+  cancelOAuthSignIn: (providerId: string) =>
+    callCommand<void>("cancel_oauth_sign_in", { providerId }),
+  signOutOAuth: (providerId: string) =>
+    callCommand<OAuthSignOutResult>("sign_out_oauth", { providerId }),
+  listOAuthModels: (providerId: string) =>
+    callCommand<OAuthModelOption[]>("list_oauth_models", { providerId }),
+  openOAuthManageUsage: (providerId: string) =>
+    callCommand<void>("open_oauth_manage_usage", { providerId }),
+  getSecurityStatus: () => callCommand<SecurityStatus>("get_security_status"),
+
+  // PDF & Layouts
+  listCvLayouts: () => callCommand<CvLayoutMeta[]>("list_cv_layouts"),
+  exportCvPdf: async (
+    cv: CvDocument,
+    layoutId: string,
+    pageSize: PageSize,
+    suggestedFileName: string
+  ): Promise<string | null> => {
+    const selectedPath = await save({
+      title: "Export Tailored CV as PDF",
+      defaultPath: suggestedFileName,
+      filters: [{ name: "PDF Document", extensions: ["pdf"] }],
+    });
+    if (!selectedPath) {
+      return null;
+    }
+    return callCommand<string>("export_cv_pdf", {
+      cv,
+      layoutId,
+      pageSize,
+      outputPath: selectedPath,
+    });
+  },
+};
+
+export function buildSuggestedPdfFilename(fullName: string, company: string, role: string): string {
+  const slug = (s: string) =>
+    s
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 32);
+
+  const parts = [slug(fullName), slug(company), slug(role)].filter(Boolean);
+  return `${parts.join("_") || "Paperpuff_CV"}.pdf`;
+}

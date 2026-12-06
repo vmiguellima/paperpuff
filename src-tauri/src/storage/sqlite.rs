@@ -1,0 +1,332 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use chrono::Utc;
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::domain::application::{ApplicationRecord, ApplicationSummary};
+use crate::domain::profile::UserProfile;
+use crate::domain::settings::AppSettings;
+use crate::error::{AppError, AppResult};
+use crate::security::crypto::PayloadCipher;
+use crate::security::secrets::SecretStore;
+use crate::storage::migrations::run_migrations;
+use crate::storage::repository::StorageRepository;
+
+/// Local SQLite repository with strict owner-only filesystem permissions (0700/0600 on Unix)
+/// and AES-256-GCM payload encryption backed by the OS secure credential store.
+pub struct SqliteRepository {
+    conn: Mutex<Connection>,
+    cipher: PayloadCipher,
+    db_path: PathBuf,
+}
+
+impl SqliteRepository {
+    pub fn open(db_path: PathBuf, secret_store: &Arc<dyn SecretStore>) -> AppResult<Self> {
+        if let Some(parent) = db_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| AppError::Storage(format!("Failed to create app data directory: {e}")))?;
+            set_owner_only_dir_permissions(parent);
+        }
+
+        let conn = Connection::open(&db_path)
+            .map_err(|e| AppError::Storage(format!("Failed to open SQLite database: {e}")))?;
+
+        set_owner_only_file_permissions(&db_path);
+        run_migrations(&conn)?;
+
+        let cipher = PayloadCipher::from_secret_store(secret_store);
+
+        Ok(Self {
+            conn: Mutex::new(conn),
+            cipher,
+            db_path,
+        })
+    }
+
+    fn lock_conn(&self) -> AppResult<std::sync::MutexGuard<'_, Connection>> {
+        self.conn
+            .lock()
+            .map_err(|_| AppError::Internal("Database connection lock poisoned".into()))
+    }
+}
+
+impl StorageRepository for SqliteRepository {
+    fn get_profile(&self) -> AppResult<UserProfile> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM user_profile WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load profile: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let decrypted = self.cipher.open(&raw)?;
+                serde_json::from_str(&decrypted)
+                    .map_err(|e| AppError::Storage(format!("Failed to parse saved profile: {e}")))
+            }
+            None => Ok(UserProfile::default()),
+        }
+    }
+
+    fn save_profile(&self, profile: &UserProfile) -> AppResult<()> {
+        let json = serde_json::to_string(profile)
+            .map_err(|e| AppError::Storage(format!("Failed to serialize profile: {e}")))?;
+        let sealed = self.cipher.seal(&json)?;
+        let now = Utc::now().to_rfc3339();
+
+        let conn = self.lock_conn()?;
+        conn.execute(
+            r#"
+            INSERT INTO user_profile (id, payload, updated_at)
+            VALUES (1, ?1, ?2)
+            ON CONFLICT(id) DO UPDATE SET
+                payload = excluded.payload,
+                updated_at = excluded.updated_at
+            "#,
+            params![sealed, now],
+        )
+        .map_err(|e| AppError::Storage(format!("Failed to save profile: {e}")))?;
+
+        set_owner_only_file_permissions(&self.db_path);
+        Ok(())
+    }
+
+    fn list_applications(&self) -> AppResult<Vec<ApplicationSummary>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload FROM applications ORDER BY updated_at DESC")
+            .map_err(|e| AppError::Storage(format!("Failed to query applications: {e}")))?;
+
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| AppError::Storage(format!("Failed to read applications: {e}")))?;
+
+        let mut summaries = Vec::new();
+        for row in rows {
+            let stored = row.map_err(|e| AppError::Storage(format!("Row read error: {e}")))?;
+            let decrypted = self.cipher.open(&stored)?;
+            let record: ApplicationRecord = serde_json::from_str(&decrypted)
+                .map_err(|e| AppError::Storage(format!("Failed to parse application record: {e}")))?;
+            summaries.push(ApplicationSummary::from(&record));
+        }
+
+        Ok(summaries)
+    }
+
+    fn get_application(&self, id: &str) -> AppResult<Option<ApplicationRecord>> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM applications WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load application: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let decrypted = self.cipher.open(&raw)?;
+                let record = serde_json::from_str(&decrypted).map_err(|e| {
+                    AppError::Storage(format!("Failed to parse application record: {e}"))
+                })?;
+                Ok(Some(record))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn save_application(&self, record: &ApplicationRecord) -> AppResult<()> {
+        let json = serde_json::to_string(record)
+            .map_err(|e| AppError::Storage(format!("Failed to serialize application: {e}")))?;
+        let sealed = self.cipher.seal(&json)?;
+
+        let conn = self.lock_conn()?;
+        conn.execute(
+            r#"
+            INSERT INTO applications (id, status, applied_date, updated_at, payload)
+            VALUES (?1, ?2, ?3, ?4, ?5)
+            ON CONFLICT(id) DO UPDATE SET
+                status = excluded.status,
+                applied_date = excluded.applied_date,
+                updated_at = excluded.updated_at,
+                payload = excluded.payload
+            "#,
+            params![
+                record.id,
+                record.status.as_str(),
+                record.applied_date,
+                record.updated_at,
+                sealed
+            ],
+        )
+        .map_err(|e| AppError::Storage(format!("Failed to save application: {e}")))?;
+
+        set_owner_only_file_permissions(&self.db_path);
+        Ok(())
+    }
+
+    fn delete_application(&self, id: &str) -> AppResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM applications WHERE id = ?1", params![id])
+            .map_err(|e| AppError::Storage(format!("Failed to delete application: {e}")))?;
+        Ok(affected > 0)
+    }
+
+    fn get_settings(&self) -> AppResult<AppSettings> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM app_settings WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load settings: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let mut loaded: AppSettings = serde_json::from_str(&raw).map_err(|e| {
+                    AppError::Storage(format!("Failed to parse saved settings: {e}"))
+                })?;
+                // Merge any newly added default provider configs gracefully.
+                let defaults = AppSettings::default();
+                for (k, v) in defaults.provider_configs {
+                    loaded.provider_configs.entry(k).or_insert(v);
+                }
+                Ok(loaded)
+            }
+            None => Ok(AppSettings::default()),
+        }
+    }
+
+    fn save_settings(&self, settings: &AppSettings) -> AppResult<()> {
+        let json = serde_json::to_string(settings)
+            .map_err(|e| AppError::Storage(format!("Failed to serialize settings: {e}")))?;
+        let now = Utc::now().to_rfc3339();
+
+        let conn = self.lock_conn()?;
+        conn.execute(
+            r#"
+            INSERT INTO app_settings (id, payload, updated_at)
+            VALUES (1, ?1, ?2)
+            ON CONFLICT(id) DO UPDATE SET
+                payload = excluded.payload,
+                updated_at = excluded.updated_at
+            "#,
+            params![json, now],
+        )
+        .map_err(|e| AppError::Storage(format!("Failed to save settings: {e}")))?;
+
+        Ok(())
+    }
+
+    fn is_encrypted_at_rest(&self) -> bool {
+        self.cipher.is_encryption_active()
+    }
+
+    fn storage_location(&self) -> String {
+        self.db_path.to_string_lossy().to_string()
+    }
+}
+
+#[cfg(unix)]
+fn set_owner_only_dir_permissions(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
+}
+
+#[cfg(not(unix))]
+fn set_owner_only_dir_permissions(_path: &Path) {}
+
+#[cfg(unix)]
+fn set_owner_only_file_permissions(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if path.exists() {
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+}
+
+#[cfg(not(unix))]
+fn set_owner_only_file_permissions(_path: &Path) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::application::ApplicationStatus;
+    use crate::domain::cv::{CvDocument, GroundingReport, DEFAULT_LAYOUT_ID};
+    use crate::domain::job::JobPosting;
+    use crate::domain::profile::ContactInfo;
+    use crate::security::secrets::InMemorySecretStore;
+    use tempfile::tempdir;
+
+    #[test]
+    fn persists_encrypted_profile_and_applications_in_sqlite() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("paperpuff.db");
+        let secret_store: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+
+        let repo = SqliteRepository::open(db_path.clone(), &secret_store).unwrap();
+        assert!(repo.is_encrypted_at_rest());
+
+        let profile = UserProfile {
+            contact: ContactInfo {
+                full_name: "Grace Hopper".into(),
+                email: "grace@example.com".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        repo.save_profile(&profile).unwrap();
+
+        let loaded_profile = repo.get_profile().unwrap();
+        assert_eq!(loaded_profile.contact.full_name, "Grace Hopper");
+
+        // Verify raw SQLite bytes do not expose plaintext profile name.
+        let raw_db = fs::read(&db_path).unwrap();
+        assert!(
+            !raw_db.windows(b"Grace Hopper".len()).any(|w| w == b"Grace Hopper"),
+            "Encrypted SQLite database should not contain plaintext PII"
+        );
+
+        let app = ApplicationRecord {
+            id: "app-1".into(),
+            job: JobPosting {
+                url: "https://example.com/jobs/1".into(),
+                title: "Principal Compiler Engineer".into(),
+                company: "NavTech".into(),
+                location: "Remote".into(),
+                employment_type: "Full-time".into(),
+                description: "Build compilers.".into(),
+                requirements: vec!["Rust".into()],
+                responsibilities: vec!["Design compiler passes".into()],
+                fetched_at: "2026-12-05T00:00:00Z".into(),
+            },
+            tailored_cv: CvDocument::default(),
+            layout_id: DEFAULT_LAYOUT_ID.into(),
+            grounding_report: GroundingReport::default(),
+            status: ApplicationStatus::Applied,
+            applied_date: "2026-12-05".into(),
+            notes: "Submitted via referral".into(),
+            provider_used: "local-extractive".into(),
+            created_at: "2026-12-05T00:00:00Z".into(),
+            updated_at: "2026-12-05T00:00:00Z".into(),
+        };
+
+        repo.save_application(&app).unwrap();
+        let list = repo.list_applications().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].company, "NavTech");
+        assert_eq!(list[0].status, ApplicationStatus::Applied);
+
+        assert!(repo.delete_application("app-1").unwrap());
+        assert!(repo.get_application("app-1").unwrap().is_none());
+    }
+}

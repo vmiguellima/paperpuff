@@ -1,0 +1,49 @@
+@page {
+  size: auto;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .no-print,
+  .sidebar,
+  .page-header,
+  .workspace-left,
+  .preview-toolbar,
+  .toast-region,
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  .app-shell,
+  .main-content,
+  .workspace-shell,
+  .workspace-right,
+  .preview-canvas {
+    display: block !important;
+    height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    border: none !important;
+  }
+
+  .cv-paper-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+}
