@@ -11,8 +11,8 @@ cp .env.example .env.local
 ```
 
 ```env
-NEXT_PUBLIC_GITHUB_URL=https://github.com/vmiguellima/applykit
-NEXT_PUBLIC_RELEASES_URL=https://github.com/vmiguellima/applykit/releases
+NEXT_PUBLIC_GITHUB_URL=https://github.com/vmiguellima/paperpuff
+NEXT_PUBLIC_RELEASES_URL=https://github.com/vmiguellima/paperpuff/releases
 NEXT_PUBLIC_BUY_ME_A_COFFEE_URL=https://buymeacoffee.com/YOUR-USERNAME
 ```
 
