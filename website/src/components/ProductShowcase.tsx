@@ -28,6 +28,19 @@ const PRODUCT_SCREENS: ProductScreen[] = [
       "PaperPuff desktop app showing the split-pane CV editor on the left and the Classic Editorial live A4 CV preview on the right",
   },
   {
+    id: "layouts",
+    tabLabel: "Layouts & Templates",
+    badge: "Built-in & AI styles",
+    title: "Switch layouts, customize tokens, or style with AI.",
+    description:
+      "Start with Classic Editorial or two-column Modern Executive, customize colors, fonts, and spacing visually, or prompt AI to generate a print-safe template with exact PDF parity.",
+    imageSrc: "/images/showcase-layouts.png",
+    imageAlt:
+      "PaperPuff desktop app CV Templates view showing built-in Classic Editorial and Modern Executive layouts, AI-styled custom templates, and a live two-column A4 CV preview",
+    ctaHref: "/templates",
+    ctaLabel: "Explore CV Templates & Studio →",
+  },
+  {
     id: "import",
     tabLabel: "Prefill from CV",
     badge: "10-second setup",
