@@ -3,22 +3,34 @@ import type { CSSProperties } from "react";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
+const siteTitle = `${siteConfig.name} - ${siteConfig.tagline}`;
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.siteUrl),
-  title: `${siteConfig.name} - ${siteConfig.tagline}`,
+  title: siteTitle,
   description: siteConfig.description,
   icons: {
     icon: "/favicon.png",
   },
   openGraph: {
-    title: `${siteConfig.name} - ${siteConfig.tagline}`,
+    title: siteTitle,
     description: siteConfig.description,
+    url: "/",
+    siteName: siteConfig.name,
+    locale: "en_US",
     type: "website",
+    images: [siteConfig.ogImage],
   },
   twitter: {
     card: "summary_large_image",
-    title: `${siteConfig.name} - ${siteConfig.tagline}`,
+    title: siteTitle,
     description: siteConfig.description,
+    images: [
+      {
+        url: siteConfig.ogImage.url,
+        alt: siteConfig.ogImage.alt,
+      },
+    ],
   },
 };
 

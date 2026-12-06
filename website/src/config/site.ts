@@ -8,6 +8,13 @@ export const siteConfig = {
   tagline: "A little CV sidekick",
   description:
     "PaperPuff is a free, open-source desktop app for macOS and Windows that tailors, previews, and exports your CV for every job - without ever inventing qualifications or experience.",
+  ogImage: {
+    url: "/og-image.png",
+    width: 1200,
+    height: 630,
+    type: "image/png",
+    alt: "PaperPuff — One CV for every job? Bold strategy. Free, open-source desktop app for macOS and Windows that tailors your CV honestly.",
+  },
   githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO || "vmiguellima/paperpuff",
   githubUrl:
     process.env.NEXT_PUBLIC_GITHUB_URL || "https://github.com/vmiguellima/paperpuff",
