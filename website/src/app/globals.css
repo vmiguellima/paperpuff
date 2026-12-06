@@ -492,6 +492,10 @@ button:focus-visible {
   padding: 12px 0 24px;
 }
 
+.hero-copy-mobile {
+  display: none;
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -2170,16 +2174,96 @@ footer {
     height: 39px;
   }
   .hero {
-    padding: 28px 0 76px;
+    padding: 8px 0 56px;
+  }
+  .hero::before {
+    width: 220px;
+    height: 115px;
+    right: -96px;
+    top: -36px;
+  }
+  .hero-grid {
+    gap: 16px;
+  }
+  .hero-copy {
+    display: contents;
+  }
+  .hero-copy-desktop {
+    display: none;
+  }
+  .hero-copy-mobile {
+    display: inline;
+  }
+  .hero-intro {
+    order: 1;
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    padding: 2px 0 4px;
+  }
+  .hero-intro .eyebrow {
+    padding: 5px 12px;
+    font-size: 11.5px;
+    gap: 7px;
+    transform: rotate(-1.3deg);
   }
   h1 {
     font-size: clamp(40px, 11vw, 58px);
   }
+  .hero h1 {
+    margin: 12px auto 10px;
+    font-size: clamp(31px, 8.6vw, 42px);
+    line-height: 1.02;
+    letter-spacing: -0.042em;
+  }
+  .hero h1 .highlight::before {
+    left: -7px;
+    right: -8px;
+    border-radius: 12px 16px 10px 12px;
+  }
   .hero-lead {
-    font-size: 16px;
+    font-size: 14px;
+    line-height: 1.52;
+    max-width: 320px;
+    margin: 0 auto;
   }
   .hero-art {
-    min-height: 405px;
+    order: 2;
+    margin: 4px auto 0;
+    min-height: 378px;
+  }
+  .hero-footer-copy {
+    order: 3;
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    margin-top: 10px;
+  }
+  .hero-footer-copy .hero-actions {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-top: 0;
+  }
+  .hero-footer-copy .button-primary {
+    width: 100%;
+    max-width: 360px;
+    min-height: 52px;
+    font-size: 15px;
+  }
+  .hero-footer-copy .text-link {
+    font-size: 13.5px;
+    padding: 4px 0;
+  }
+  .hero-footer-copy .hero-alt-os-link {
+    margin-top: -2px;
+  }
+  .hero-footer-copy .proof-line {
+    margin: 18px auto 0;
+    padding-top: 14px;
+    max-width: 360px;
+    font-size: 12.5px;
+    line-height: 1.5;
   }
   .window-role-tabs {
     order: 3;
