@@ -62,7 +62,7 @@ export function TemplatesStudioShowcase() {
     setStyle(result.style);
     setActiveName(`${result.name} (AI Demo)`);
     setAiStatus(
-      `Generated "${result.name}" using safe declarative tokens — WCAG contrast ${computeWcagContrast(result.style.inkBody, "#FFFFFF").toFixed(1)}:1 verified.`
+      `Generated "${result.name}" using safe declarative tokens - WCAG contrast ${computeWcagContrast(result.style.inkBody, "#FFFFFF").toFixed(1)}:1 verified.`
     );
   };
 
@@ -75,7 +75,7 @@ export function TemplatesStudioShowcase() {
           <i />
         </div>
         <span className="showcase-chrome-title">
-          PaperPuff — Templates Studio · {activeName}
+          PaperPuff - Templates Studio · {activeName}
         </span>
         <span className="studio-wcag-pill">
           ✓ WCAG AA ({contrast.toFixed(1)}:1) · 1:1 PDF Parity
@@ -417,7 +417,7 @@ export function TemplatesStudioShowcase() {
                         setStyle(result.style);
                         setActiveName(`${result.name} (AI Demo)`);
                         setAiStatus(
-                          `Synthesized "${result.name}" from declarative tokens — zero HTML/CSS injection.`
+                          `Synthesized "${result.name}" from declarative tokens - zero HTML/CSS injection.`
                         );
                       }}
                     >
@@ -439,7 +439,7 @@ export function TemplatesStudioShowcase() {
                 <p className="studio-ai-footnote">
                   Interactive browser preview powered by the same offline style
                   synthesizer shipped inside PaperPuff. In the desktop app, you
-                  can also generate with ChatGPT, Claude, Gemini, or Ollama —
+                  can also generate with ChatGPT, Claude, Gemini, or Ollama -
                   and your CV data is never sent during template generation.
                 </p>
               </form>
