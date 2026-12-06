@@ -288,8 +288,10 @@ button:focus-visible {
   background: var(--cream);
   display: none;
   flex-direction: column;
-  padding: 102px 24px 36px;
+  padding: clamp(82px, 11vh, 102px) 20px clamp(24px, 4vh, 36px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -307,6 +309,14 @@ button:focus-visible {
 
 .mobile-overlay-blob {
   position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mobile-overlay-blob::after {
+  content: "";
+  position: absolute;
   width: 320px;
   height: 220px;
   border-radius: 50%;
@@ -314,17 +324,18 @@ button:focus-visible {
   opacity: 0.12;
   right: -110px;
   bottom: -60px;
-  pointer-events: none;
 }
 
 .mobile-overlay-inner {
   width: min(520px, 100%);
+  max-width: 100%;
   margin: 0 auto;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 32px;
+  gap: clamp(16px, 3vh, 28px);
   position: relative;
   z-index: 1;
 }
@@ -332,16 +343,19 @@ button:focus-visible {
 .mobile-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: clamp(2px, 0.8vh, 8px);
 }
 
 .mobile-nav-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 16px;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(10px, 1.8vh, 16px) 12px;
   border-bottom: 1.5px solid var(--line);
-  font-size: 28px;
+  font-size: clamp(20px, 3.2vh, 26px);
+  line-height: 1.25;
   font-weight: 800;
   letter-spacing: -0.035em;
   color: var(--navy);
@@ -361,14 +375,15 @@ button:focus-visible {
 }
 
 .mobile-nav-arrow {
-  font-size: 22px;
+  font-size: 20px;
   color: var(--pink);
+  flex: none;
 }
 
 .mobile-overlay-actions {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   opacity: 0;
   transform: translateY(16px);
   transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
@@ -381,13 +396,16 @@ button:focus-visible {
 
 .mobile-download-btn {
   width: 100%;
+  padding: 10px 18px;
+  white-space: normal;
+  text-align: center;
 }
 
 .mobile-secondary-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   flex-wrap: wrap;
 }
 
