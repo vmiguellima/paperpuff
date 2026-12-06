@@ -7,6 +7,7 @@ import { HeroAppShowcase } from "@/components/HeroAppShowcase";
 import { HeroDownloadCta } from "@/components/HeroDownloadCta";
 import { Navbar } from "@/components/Navbar";
 import { ProductShowcase } from "@/components/ProductShowcase";
+import { TemplatesTeaserSection } from "@/components/TemplatesTeaserSection";
 import { siteConfig } from "@/config/site";
 
 const AI_PROVIDERS = [
@@ -58,18 +59,21 @@ export default function HomePage() {
           <div className="wrap ticker-inner">
             <span>Sign in with ChatGPT</span>
             <b aria-hidden="true">✳</b>
-            <span>Free for macOS &amp; Windows</span>
+            <span>Classic &amp; Modern Executive layouts</span>
+            <b aria-hidden="true">✳</b>
+            <span>Custom &amp; AI Template Studio</span>
             <b aria-hidden="true">✳</b>
             <span>Prefill from PDF &amp; DOCX</span>
             <b aria-hidden="true">✳</b>
-            <span>Bring any AI or run offline</span>
-            <b aria-hidden="true">✳</b>
-            <span>Crisp PDF export</span>
+            <span>Crisp vector PDF export</span>
           </div>
         </div>
 
         {/* Real Product Screenshots Showcase */}
         <ProductShowcase />
+
+        {/* Short CV Templates & AI Studio Teaser */}
+        <TemplatesTeaserSection />
 
         {/* Bring Your ChatGPT / Connect AI in One Click */}
         <ConnectAiSection />
@@ -102,11 +106,11 @@ export default function HomePage() {
                 <span className="feature-icon" aria-hidden="true">
                   ☻
                 </span>
-                <h3>Edit before it leaves</h3>
+                <h3>Style &amp; edit before it leaves</h3>
                 <p>
-                  Preview your clean Classic Editorial layout side by side,
-                  tweak any bullet or section, switch A4 or Letter, and export a
-                  crisp vector PDF when it feels right to you.
+                  Switch between Classic Editorial, two-column Modern Executive,
+                  or your own custom &amp; AI-styled templates, tweak any bullet
+                  side by side, and export a crisp vector PDF.
                 </p>
               </article>
 
@@ -383,6 +387,7 @@ export default function HomePage() {
           </p>
           <nav className="footer-links" aria-label="Footer navigation">
             <a href="#download">Download</a>
+            <Link href="/templates">Templates</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <a
