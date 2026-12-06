@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
-const siteTitle = `${siteConfig.name} — ${siteConfig.tagline}`;
+const siteTitle = `${siteConfig.name} - ${siteConfig.tagline}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.siteUrl),

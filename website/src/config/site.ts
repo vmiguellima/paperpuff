@@ -13,7 +13,7 @@ export const siteConfig = {
     width: 1200,
     height: 630,
     type: "image/png",
-    alt: "PaperPuff — One CV for every job? Bold strategy. Free, open-source desktop app for macOS and Windows that tailors your CV honestly.",
+    alt: "PaperPuff - One CV for every job? Bold strategy. Free, open-source desktop app for macOS and Windows that tailors your CV honestly.",
   },
   githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO || "vmiguellima/paperpuff",
   githubUrl:
