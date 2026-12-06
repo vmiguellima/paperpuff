@@ -90,4 +90,6 @@ pub struct CvLayoutMeta {
     pub name: String,
     pub description: String,
     pub page_size: String,
+    #[serde(default)]
+    pub is_custom: bool,
 }

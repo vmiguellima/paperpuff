@@ -1,7 +1,7 @@
 {
   "name": "paperpuff",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "description": "Paperpuff - A simple, white Tauri desktop app for tailoring CVs to job vacancies.",
   "type": "module",

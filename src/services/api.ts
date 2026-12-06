@@ -6,9 +6,13 @@ import type {
   ApplicationStatus,
   ApplicationSummary,
   AppSettings,
+  CustomCvTemplate,
+  CustomCvTemplateInput,
   CvDocument,
   CvLayoutMeta,
+  CvTemplateStyle,
   ExtractedProfilePreview,
+  GeneratedTemplatePreview,
   JobPosting,
   OAuthAccountStatus,
   OAuthModelOption,
@@ -195,6 +199,21 @@ export const api = {
 
   // PDF & Layouts
   listCvLayouts: () => callCommand<CvLayoutMeta[]>("list_cv_layouts"),
+  listCustomTemplates: () => callCommand<CustomCvTemplate[]>("list_custom_templates"),
+  saveCustomTemplate: (template: CustomCvTemplateInput) =>
+    callCommand<CustomCvTemplate>("save_custom_template", { template }),
+  deleteCustomTemplate: (id: string) =>
+    callCommand<void>("delete_custom_template", { id }),
+  generateCvTemplate: (
+    prompt: string,
+    baseStyle?: CvTemplateStyle | null,
+    providerId?: string | null
+  ) =>
+    callCommand<GeneratedTemplatePreview>("generate_cv_template", {
+      prompt,
+      baseStyle: baseStyle ?? null,
+      providerId: providerId ?? null,
+    }),
   exportCvPdf: async (
     cv: CvDocument,
     layoutId: string,

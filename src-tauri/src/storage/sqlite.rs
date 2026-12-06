@@ -8,6 +8,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::domain::application::{ApplicationRecord, ApplicationSummary};
 use crate::domain::profile::UserProfile;
 use crate::domain::settings::AppSettings;
+use crate::domain::template::CustomCvTemplate;
 use crate::error::{AppError, AppResult};
 use crate::security::crypto::PayloadCipher;
 use crate::security::secrets::SecretStore;
@@ -177,6 +178,83 @@ impl StorageRepository for SqliteRepository {
         let affected = conn
             .execute("DELETE FROM applications WHERE id = ?1", params![id])
             .map_err(|e| AppError::Storage(format!("Failed to delete application: {e}")))?;
+        Ok(affected > 0)
+    }
+
+    fn list_custom_templates(&self) -> AppResult<Vec<CustomCvTemplate>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload FROM custom_templates ORDER BY updated_at DESC")
+            .map_err(|e| AppError::Storage(format!("Failed to query custom templates: {e}")))?;
+
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| AppError::Storage(format!("Failed to read custom templates: {e}")))?;
+
+        let mut templates = Vec::new();
+        for row in rows {
+            let stored = row.map_err(|e| AppError::Storage(format!("Row read error: {e}")))?;
+            let decrypted = self.cipher.open(&stored)?;
+            let template: CustomCvTemplate = serde_json::from_str(&decrypted).map_err(|e| {
+                AppError::Storage(format!("Failed to parse custom template record: {e}"))
+            })?;
+            templates.push(template);
+        }
+
+        Ok(templates)
+    }
+
+    fn get_custom_template(&self, id: &str) -> AppResult<Option<CustomCvTemplate>> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM custom_templates WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load custom template: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let decrypted = self.cipher.open(&raw)?;
+                let template = serde_json::from_str(&decrypted).map_err(|e| {
+                    AppError::Storage(format!("Failed to parse custom template record: {e}"))
+                })?;
+                Ok(Some(template))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn save_custom_template(&self, template: &CustomCvTemplate) -> AppResult<()> {
+        let json = serde_json::to_string(template)
+            .map_err(|e| AppError::Storage(format!("Failed to serialize custom template: {e}")))?;
+        let sealed = self.cipher.seal(&json)?;
+
+        let conn = self.lock_conn()?;
+        conn.execute(
+            r#"
+            INSERT INTO custom_templates (id, name, updated_at, payload)
+            VALUES (?1, ?2, ?3, ?4)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                updated_at = excluded.updated_at,
+                payload = excluded.payload
+            "#,
+            params![template.id, template.name, template.updated_at, sealed],
+        )
+        .map_err(|e| AppError::Storage(format!("Failed to save custom template: {e}")))?;
+
+        set_owner_only_file_permissions(&self.db_path);
+        Ok(())
+    }
+
+    fn delete_custom_template(&self, id: &str) -> AppResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM custom_templates WHERE id = ?1", params![id])
+            .map_err(|e| AppError::Storage(format!("Failed to delete custom template: {e}")))?;
         Ok(affected > 0)
     }
 

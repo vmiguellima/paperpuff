@@ -353,6 +353,7 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
             name: "Classic Editorial".to_string(),
             description: "Clean single-column Swiss editorial layout with crisp hierarchy and ATS-friendly structure.".to_string(),
             page_size: "A4 / Letter".to_string(),
+            is_custom: false,
         }
     }
 

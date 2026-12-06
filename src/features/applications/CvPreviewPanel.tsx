@@ -1,17 +1,19 @@
 import { useState } from "react";
-import { IconDownload } from "../../components/Icons";
+import { IconDownload, IconPalette } from "../../components/Icons";
 import { Select } from "../../components/Select";
-import { CV_LAYOUTS, getCvLayout } from "../../layouts/registry";
-import type { CvDocument, PageSize } from "../../types/domain";
+import { getCvLayout, resolveCvLayouts } from "../../layouts/registry";
+import type { CustomCvTemplate, CvDocument, PageSize } from "../../types/domain";
 
 interface CvPreviewPanelProps {
   document: CvDocument;
   layoutId: string;
+  customTemplates?: CustomCvTemplate[];
   pageSize: PageSize;
   exporting: boolean;
   onLayoutChange: (layoutId: string) => void;
   onPageSizeChange: (pageSize: PageSize) => void;
   onExportPdf: () => void;
+  onOpenTemplates?: () => void;
 }
 
 const PAGE_SIZE_OPTIONS = [
@@ -29,19 +31,27 @@ const ZOOM_OPTIONS = [
 export function CvPreviewPanel({
   document,
   layoutId,
+  customTemplates = [],
   pageSize,
   exporting,
   onLayoutChange,
   onPageSizeChange,
   onExportPdf,
+  onOpenTemplates,
 }: CvPreviewPanelProps) {
   const [zoom, setZoom] = useState<number>(0.8);
-  const layout = getCvLayout(layoutId);
+  const allLayouts = resolveCvLayouts(customTemplates);
+  const layout = getCvLayout(layoutId, customTemplates);
   const LayoutComponent = layout.Component;
 
-  const layoutOptions = CV_LAYOUTS.map((item) => ({
+  const layoutOptions = allLayouts.map((item) => ({
     value: item.id,
     label: item.name,
+    description: item.isCustom
+      ? item.customTemplate?.createdWithAi
+        ? "Custom · AI Styled"
+        : "Custom template"
+      : "Built-in",
   }));
 
   return (
@@ -54,16 +64,28 @@ export function CvPreviewPanel({
           <Select
             id="cv-layout-select"
             size="sm"
-            style={{ width: 168 }}
+            style={{ width: 176 }}
             value={layout.id}
             onValueChange={onLayoutChange}
             options={layoutOptions}
           />
 
+          {onOpenTemplates && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onOpenTemplates}
+              title="Customize styles or generate a new CV template with AI"
+            >
+              <IconPalette size={13} />
+              Studio
+            </button>
+          )}
+
           <Select
             size="sm"
             ariaLabel="Page size"
-            style={{ width: 92 }}
+            style={{ width: 88 }}
             value={pageSize}
             onValueChange={(v) => onPageSizeChange(v as PageSize)}
             options={PAGE_SIZE_OPTIONS}
@@ -72,7 +94,7 @@ export function CvPreviewPanel({
           <Select
             size="sm"
             ariaLabel="Preview zoom"
-            style={{ width: 84 }}
+            style={{ width: 80 }}
             value={String(zoom)}
             onValueChange={(v) => setZoom(Number(v))}
             options={ZOOM_OPTIONS}
@@ -107,7 +129,11 @@ export function CvPreviewPanel({
             transformOrigin: "top center",
           }}
         >
-          <LayoutComponent document={document} pageSize={pageSize} />
+          <LayoutComponent
+            document={document}
+            pageSize={pageSize}
+            customStyle={layout.customTemplate?.style}
+          />
         </div>
       </div>
     </div>

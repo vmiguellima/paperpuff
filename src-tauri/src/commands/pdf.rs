@@ -6,7 +6,7 @@ use crate::error::AppResult;
 use crate::services::{application_service, AppServices};
 
 #[tauri::command]
-pub fn list_cv_layouts(services: State<'_, AppServices>) -> Vec<CvLayoutMeta> {
+pub fn list_cv_layouts(services: State<'_, AppServices>) -> AppResult<Vec<CvLayoutMeta>> {
     application_service::list_cv_layouts(&services)
 }
 

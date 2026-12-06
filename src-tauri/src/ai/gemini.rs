@@ -7,12 +7,14 @@ use crate::ai::json_extract::parse_json_response;
 use crate::ai::openai::{extract_api_error_message, RawExtractedJob};
 use crate::ai::prompts::{
     build_cv_tailoring_user_prompt, build_job_extraction_user_prompt,
-    build_profile_extraction_user_prompt, CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT,
-    PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    build_profile_extraction_user_prompt, build_template_generation_user_prompt,
+    CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    TEMPLATE_GENERATION_SYSTEM_PROMPT,
 };
 use crate::ai::provider::{
     AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawTailoredCvOutput, TailorCvInput,
+    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, TailorCvInput,
+    TemplateGenerationInput,
 };
 use crate::domain::job::JobPosting;
 use crate::domain::settings::ProviderMetadata;
@@ -169,6 +171,18 @@ impl AiProvider for GeminiProvider {
         let user_prompt = build_cv_tailoring_user_prompt(input);
         let content = self
             .generate_content(config, CV_TAILORING_SYSTEM_PROMPT, &user_prompt)
+            .await?;
+        parse_json_response(&content)
+    }
+
+    async fn generate_template(
+        &self,
+        input: &TemplateGenerationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawGeneratedTemplate> {
+        let user_prompt = build_template_generation_user_prompt(input);
+        let content = self
+            .generate_content(config, TEMPLATE_GENERATION_SYSTEM_PROMPT, &user_prompt)
             .await?;
         parse_json_response(&content)
     }

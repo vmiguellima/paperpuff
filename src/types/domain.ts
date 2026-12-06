@@ -148,6 +148,88 @@ export interface CvLayoutMeta {
   name: string;
   description: string;
   pageSize: string;
+  isCustom?: boolean;
+}
+
+export type TemplateStructure = "single-column" | "two-column-sidebar";
+export type SidebarPosition = "left" | "right";
+export type HeaderStyle = "left-aligned" | "centered" | "accent-banner" | "split";
+export type SectionHeadingStyle =
+  | "uppercase-rule"
+  | "left-accent-bar"
+  | "subtle-fill"
+  | "minimal-underline";
+export type FontFamilyChoice = "sans" | "serif" | "editorial";
+export type DensityPreset = "compact" | "balanced" | "spacious";
+export type SkillsDisplayStyle = "grouped-inline" | "pills" | "stacked";
+export type BulletMarkerStyle = "disc" | "dash" | "square";
+export type CvSectionKey =
+  | "summary"
+  | "experience"
+  | "education"
+  | "skills"
+  | "languages";
+
+export interface TemplatePalette {
+  accent: string;
+  inkPrimary: string;
+  inkBody: string;
+  inkMuted: string;
+  ruleColor: string;
+  surfaceTint: string;
+  bannerText: string;
+}
+
+export interface TemplateTypography {
+  fontFamily: FontFamilyChoice;
+  nameSizePt: number;
+  bodySizePt: number;
+  lineHeight: number;
+}
+
+export interface TemplateSpacing {
+  density: DensityPreset;
+  pageMarginMm: number;
+  sectionGapMm: number;
+}
+
+export interface CvTemplateStyle {
+  structure: TemplateStructure;
+  sidebarPosition: SidebarPosition;
+  headerStyle: HeaderStyle;
+  sectionHeadingStyle: SectionHeadingStyle;
+  skillsStyle: SkillsDisplayStyle;
+  bulletStyle: BulletMarkerStyle;
+  palette: TemplatePalette;
+  typography: TemplateTypography;
+  spacing: TemplateSpacing;
+  sectionOrder: CvSectionKey[];
+}
+
+export interface CustomCvTemplate {
+  id: string;
+  name: string;
+  description: string;
+  style: CvTemplateStyle;
+  createdWithAi: boolean;
+  aiPromptSummary: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomCvTemplateInput {
+  id: string | null;
+  name: string;
+  description: string;
+  style: CvTemplateStyle;
+  createdWithAi: boolean;
+  aiPromptSummary: string | null;
+}
+
+export interface GeneratedTemplatePreview {
+  template: CustomCvTemplate;
+  providerUsed: string;
+  adjustments: string[];
 }
 
 export interface ApplicationRecord {

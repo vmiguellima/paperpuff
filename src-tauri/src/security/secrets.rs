@@ -966,7 +966,7 @@ mod tests {
             store.get_secret(DATA_ENCRYPTION_KEY_SLOT).unwrap().as_deref(),
             Some("win-key")
         );
-        // Availability is already known from the successful read — no extra probe.
+        // Availability is already known from the successful read - no extra probe.
         assert!(store.is_available());
         assert_eq!(backend.get_calls.load(Ordering::SeqCst), 1);
 

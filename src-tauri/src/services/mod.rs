@@ -3,6 +3,7 @@ pub mod oauth_service;
 pub mod profile_service;
 pub mod settings_service;
 pub mod tailoring_service;
+pub mod template_service;
 
 use std::sync::Arc;
 

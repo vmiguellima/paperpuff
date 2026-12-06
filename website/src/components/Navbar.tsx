@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { siteConfig } from "@/config/site";
@@ -7,19 +8,25 @@ import { PaperPuffBrandMark } from "./BrandMark";
 import { BuyMeACoffeeButton } from "./BuyMeACoffeeButton";
 import { GitHubIcon, GitHubNavButton } from "./GitHubNavButton";
 
-const NAV_ITEMS = [
-  { href: "#showcase", label: "See the app" },
-  { href: "#connect-ai", label: "Connect AI" },
-  { href: "#features", label: "Features" },
-  { href: "#how", label: "How it works" },
-  { href: "#privacy", label: "Privacy" },
-];
+interface NavbarProps {
+  isSubpage?: boolean;
+}
 
 const MOBILE_NAV_MEDIA_QUERY = "(max-width: 860px)";
 
-export function Navbar() {
+export function Navbar({ isSubpage = false }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pendingHashRef = useRef<string | null>(null);
+
+  const navItems = [
+    { href: isSubpage ? "/#showcase" : "#showcase", label: "See the app", isRoute: false },
+    { href: "/templates", label: "Templates", isRoute: true },
+    { href: isSubpage ? "/#connect-ai" : "#connect-ai", label: "Connect AI", isRoute: false },
+    { href: isSubpage ? "/#features" : "#features", label: "Features", isRoute: false },
+    { href: isSubpage ? "/#privacy" : "#privacy", label: "Privacy", isRoute: false },
+  ];
+
+  const downloadHref = isSubpage ? "/#download" : "#download";
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -90,26 +97,51 @@ export function Navbar() {
     <>
       <header className={`site-header ${menuOpen ? "is-menu-open" : ""}`}>
         <div className="wrap nav">
-          <a
-            className="brand"
-            href="#top"
-            aria-label="PaperPuff home"
-            onClick={(e) => handleMobileAnchorClick(e, "#top")}
-          >
-            <PaperPuffBrandMark />
-            <span className="brand-name">
-              {siteConfig.domainLabel}
-              <span>{siteConfig.domainSuffix}</span>
-            </span>
-          </a>
+          {isSubpage ? (
+            <Link
+              className="brand"
+              href="/"
+              aria-label="PaperPuff home"
+              onClick={closeMenu}
+            >
+              <PaperPuffBrandMark />
+              <span className="brand-name">
+                {siteConfig.domainLabel}
+                <span>{siteConfig.domainSuffix}</span>
+              </span>
+            </Link>
+          ) : (
+            <a
+              className="brand"
+              href="#top"
+              aria-label="PaperPuff home"
+              onClick={(e) => handleMobileAnchorClick(e, "#top")}
+            >
+              <PaperPuffBrandMark />
+              <span className="brand-name">
+                {siteConfig.domainLabel}
+                <span>{siteConfig.domainSuffix}</span>
+              </span>
+            </a>
+          )}
 
           {/* Desktop Navigation */}
           <nav className="navlinks" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => (
-              <a key={item.href} href={item.href}>
-                {item.label}
-              </a>
-            ))}
+            {navItems.map((item) =>
+              item.isRoute ? (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={isSubpage ? "nav-active" : undefined}
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <a key={item.href} href={item.href}>
+                  {item.label}
+                </a>
+              )
+            )}
             <BuyMeACoffeeButton variant="compact" label="Support" />
             <GitHubNavButton />
           </nav>
@@ -145,21 +177,37 @@ export function Navbar() {
         <div className="mobile-overlay-blob" aria-hidden="true" />
         <div className="mobile-overlay-inner">
           <nav className="mobile-nav-list" aria-label="Mobile sections">
-            {NAV_ITEMS.map((item, idx) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="mobile-nav-link"
-                style={{ transitionDelay: menuOpen ? `${80 + idx * 45}ms` : "0ms" }}
-                tabIndex={menuOpen ? 0 : -1}
-                onClick={(e) => handleMobileAnchorClick(e, item.href)}
-              >
-                <span>{item.label}</span>
-                <span className="mobile-nav-arrow" aria-hidden="true">
-                  →
-                </span>
-              </a>
-            ))}
+            {navItems.map((item, idx) =>
+              item.isRoute ? (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="mobile-nav-link"
+                  style={{ transitionDelay: menuOpen ? `${80 + idx * 45}ms` : "0ms" }}
+                  tabIndex={menuOpen ? 0 : -1}
+                  onClick={closeMenu}
+                >
+                  <span>{item.label}</span>
+                  <span className="mobile-nav-arrow" aria-hidden="true">
+                    →
+                  </span>
+                </Link>
+              ) : (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="mobile-nav-link"
+                  style={{ transitionDelay: menuOpen ? `${80 + idx * 45}ms` : "0ms" }}
+                  tabIndex={menuOpen ? 0 : -1}
+                  onClick={(e) => handleMobileAnchorClick(e, item.href)}
+                >
+                  <span>{item.label}</span>
+                  <span className="mobile-nav-arrow" aria-hidden="true">
+                    →
+                  </span>
+                </a>
+              )
+            )}
           </nav>
 
           <div
@@ -168,9 +216,9 @@ export function Navbar() {
           >
             <a
               className="button button-primary mobile-download-btn"
-              href="#download"
+              href={downloadHref}
               tabIndex={menuOpen ? 0 : -1}
-              onClick={(e) => handleMobileAnchorClick(e, "#download")}
+              onClick={(e) => handleMobileAnchorClick(e, downloadHref)}
             >
               Download for macOS &amp; Windows
             </a>

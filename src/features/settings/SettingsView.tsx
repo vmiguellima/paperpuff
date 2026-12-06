@@ -9,12 +9,13 @@ import {
 } from "../../components/Icons";
 import { Modal } from "../../components/Modal";
 import { Select } from "../../components/Select";
-import { CV_LAYOUTS } from "../../layouts/registry";
+import { resolveCvLayouts } from "../../layouts/registry";
 import { api, formatApiError } from "../../services/api";
 import {
   getEffectiveAuthMethod,
   type ApiKeyStatus,
   type AppSettings,
+  type CustomCvTemplate,
   type OAuthAccountStatus,
   type OAuthModelOption,
   type OAuthSignInResult,
@@ -26,6 +27,7 @@ import {
 
 interface SettingsViewProps {
   settings: AppSettings;
+  customTemplates?: CustomCvTemplate[];
   providers: ProviderMetadata[];
   keyStatuses: ApiKeyStatus[];
   oauthStatuses: OAuthAccountStatus[];
@@ -54,6 +56,7 @@ function getWelcomeStorageKey(providerId: string): string {
 
 export function SettingsView({
   settings,
+  customTemplates = [],
   providers,
   keyStatuses,
   oauthStatuses,
@@ -166,7 +169,7 @@ export function SettingsView({
     };
   });
 
-  const layoutOptions = CV_LAYOUTS.map((layout) => ({
+  const layoutOptions = resolveCvLayouts(customTemplates).map((layout) => ({
     value: layout.id,
     label: layout.name,
     description: layout.description,

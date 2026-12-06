@@ -4,11 +4,15 @@ use async_trait::async_trait;
 
 use crate::ai::provider::{
     AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawTailoredCvOutput, RawTailoredEducation, RawTailoredExperience,
-    TailorCvInput,
+    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, RawTailoredEducation,
+    RawTailoredExperience, TailorCvInput, TemplateGenerationInput,
 };
 use crate::domain::job::JobPosting;
 use crate::domain::settings::ProviderMetadata;
+use crate::domain::template::{
+    classic_editorial_style, BulletMarkerStyle, CvSectionKey, DensityPreset, FontFamilyChoice,
+    HeaderStyle, SectionHeadingStyle, SidebarPosition, SkillsDisplayStyle, TemplateStructure,
+};
 use crate::error::AppResult;
 use crate::parser::offline_profile::parse_profile_offline;
 
@@ -278,6 +282,201 @@ impl AiProvider for LocalExtractiveProvider {
             matched_strengths,
             missing_requirements,
         })
+    }
+
+    async fn generate_template(
+        &self,
+        input: &TemplateGenerationInput,
+        _config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawGeneratedTemplate> {
+        Ok(synthesize_template_offline(input))
+    }
+}
+
+fn synthesize_template_offline(input: &TemplateGenerationInput) -> RawGeneratedTemplate {
+    let lower = input.prompt.to_ascii_lowercase();
+    let mut style = input
+        .base_style
+        .clone()
+        .unwrap_or_else(classic_editorial_style);
+
+    // 1. Column structure & sidebar side
+    if lower.contains("two-column")
+        || lower.contains("two column")
+        || lower.contains("2-column")
+        || lower.contains("sidebar")
+        || lower.contains("split layout")
+    {
+        style.structure = TemplateStructure::TwoColumnSidebar;
+        style.spacing.page_margin_mm = 15.0;
+    } else if lower.contains("single-column")
+        || lower.contains("single column")
+        || lower.contains("ats")
+        || lower.contains("one column")
+    {
+        style.structure = TemplateStructure::SingleColumn;
+    }
+
+    if lower.contains("right sidebar") || lower.contains("sidebar right") {
+        style.structure = TemplateStructure::TwoColumnSidebar;
+        style.sidebar_position = SidebarPosition::Right;
+    } else if lower.contains("left sidebar") || lower.contains("sidebar left") {
+        style.structure = TemplateStructure::TwoColumnSidebar;
+        style.sidebar_position = SidebarPosition::Left;
+    }
+
+    // 2. Header treatment
+    if lower.contains("banner") || lower.contains("bold header") || lower.contains("hero") {
+        style.header_style = HeaderStyle::AccentBanner;
+    } else if lower.contains("center") || lower.contains("academic") || lower.contains("formal") {
+        style.header_style = HeaderStyle::Centered;
+    } else if lower.contains("split header") || lower.contains("two-side header") {
+        style.header_style = HeaderStyle::Split;
+    } else if lower.contains("left-aligned") || lower.contains("left aligned") {
+        style.header_style = HeaderStyle::LeftAligned;
+    }
+
+    // 3. Typography pairing
+    if lower.contains("editorial") || lower.contains("magazine") || lower.contains("executive") {
+        style.typography.font_family = FontFamilyChoice::Editorial;
+    } else if lower.contains("serif")
+        || lower.contains("classic")
+        || lower.contains("academic")
+        || lower.contains("legal")
+        || lower.contains("finance")
+    {
+        style.typography.font_family = FontFamilyChoice::Serif;
+    } else if lower.contains("sans")
+        || lower.contains("tech")
+        || lower.contains("minimal")
+        || lower.contains("modern")
+    {
+        style.typography.font_family = FontFamilyChoice::Sans;
+    }
+
+    // 4. Section heading treatment
+    if lower.contains("accent bar") || lower.contains("left bar") || lower.contains("modern") {
+        style.section_heading_style = SectionHeadingStyle::LeftAccentBar;
+    } else if lower.contains("shaded") || lower.contains("subtle fill") || lower.contains("tinted heading") {
+        style.section_heading_style = SectionHeadingStyle::SubtleFill;
+    } else if lower.contains("minimal") || lower.contains("underline") {
+        style.section_heading_style = SectionHeadingStyle::MinimalUnderline;
+    } else if lower.contains("rule") || lower.contains("swiss") || lower.contains("classic") {
+        style.section_heading_style = SectionHeadingStyle::UppercaseRule;
+    }
+
+    // 5. Skills & bullet treatment
+    if lower.contains("pill") || lower.contains("tag") || lower.contains("badge") || lower.contains("chip") {
+        style.skills_style = SkillsDisplayStyle::Pills;
+    } else if lower.contains("stacked") || lower.contains("list skills") {
+        style.skills_style = SkillsDisplayStyle::Stacked;
+    } else if lower.contains("inline") {
+        style.skills_style = SkillsDisplayStyle::GroupedInline;
+    }
+
+    if lower.contains("dash") {
+        style.bullet_style = BulletMarkerStyle::Dash;
+    } else if lower.contains("square") {
+        style.bullet_style = BulletMarkerStyle::Square;
+    }
+
+    // 6. Spacing & density
+    if lower.contains("compact") || lower.contains("dense") || lower.contains("one page") || lower.contains("1-page") {
+        style.spacing.density = DensityPreset::Compact;
+        style.spacing.page_margin_mm = 13.5;
+        style.spacing.section_gap_mm = 4.0;
+        style.typography.body_size_pt = 8.9;
+        style.typography.line_height = 1.36;
+    } else if lower.contains("spacious") || lower.contains("airy") || lower.contains("generous") {
+        style.spacing.density = DensityPreset::Spacious;
+        style.spacing.page_margin_mm = 20.0;
+        style.spacing.section_gap_mm = 6.5;
+        style.typography.body_size_pt = 9.7;
+        style.typography.line_height = 1.54;
+    }
+
+    // 7. Curated print-safe accent palettes by color/mood keyword
+    let (palette_label, accent, tint, rule) = if lower.contains("green")
+        || lower.contains("forest")
+        || lower.contains("emerald")
+        || lower.contains("sage")
+    {
+        ("Forest", "#1B4332", "#F3F8F5", "#C7DDD1")
+    } else if lower.contains("burgundy")
+        || lower.contains("wine")
+        || lower.contains("crimson")
+        || lower.contains("maroon")
+    {
+        ("Burgundy", "#6B1D2F", "#FAF4F6", "#E2CDD3")
+    } else if lower.contains("terracotta")
+        || lower.contains("warm")
+        || lower.contains("amber")
+        || lower.contains("rust")
+        || lower.contains("copper")
+    {
+        ("Terracotta", "#9A3412", "#FCF6F2", "#E7D5C8")
+    } else if lower.contains("teal") || lower.contains("ocean") || lower.contains("cyan") {
+        ("Teal", "#0F4C5C", "#F2F8FA", "#C8DEE4")
+    } else if lower.contains("indigo") || lower.contains("purple") || lower.contains("plum") || lower.contains("violet") {
+        ("Indigo", "#3730A3", "#F5F5FC", "#D4D3EC")
+    } else if lower.contains("magenta") || lower.contains("pink") || lower.contains("rose") {
+        ("Rose", "#9D174D", "#FDF4F8", "#E9CBD8")
+    } else if lower.contains("monochrome") || lower.contains("black") || lower.contains("minimal") || lower.contains("charcoal") {
+        ("Monochrome", "#18181B", "#F5F5F6", "#D4D4D8")
+    } else {
+        ("Navy", "#0F2942", "#F4F7FB", "#CBD5E1")
+    };
+
+    style.palette.accent = accent.to_string();
+    style.palette.surface_tint = tint.to_string();
+    style.palette.rule_color = rule.to_string();
+    style.palette.banner_text = "#FFFFFF".to_string();
+
+    // 8. Optional section ordering cues
+    if lower.contains("skills first") || lower.contains("skills at top") {
+        style.section_order = vec![
+            CvSectionKey::Summary,
+            CvSectionKey::Skills,
+            CvSectionKey::Experience,
+            CvSectionKey::Education,
+            CvSectionKey::Languages,
+        ];
+    } else if lower.contains("education first") || lower.contains("academic") {
+        style.section_order = vec![
+            CvSectionKey::Summary,
+            CvSectionKey::Education,
+            CvSectionKey::Experience,
+            CvSectionKey::Skills,
+            CvSectionKey::Languages,
+        ];
+    }
+
+    let layout_noun = match style.structure {
+        TemplateStructure::TwoColumnSidebar => "Sidebar",
+        TemplateStructure::SingleColumn => match style.typography.font_family {
+            FontFamilyChoice::Serif => "Serif",
+            FontFamilyChoice::Editorial => "Editorial",
+            FontFamilyChoice::Sans => "Studio",
+        },
+    };
+
+    RawGeneratedTemplate {
+        name: format!("{palette_label} {layout_noun}"),
+        description: format!(
+            "Offline-styled {} template with {} typography and {} spacing.",
+            palette_label.to_ascii_lowercase(),
+            match style.typography.font_family {
+                FontFamilyChoice::Sans => "clean sans-serif",
+                FontFamilyChoice::Serif => "classic serif",
+                FontFamilyChoice::Editorial => "editorial serif & sans",
+            },
+            match style.spacing.density {
+                DensityPreset::Compact => "compact",
+                DensityPreset::Balanced => "balanced",
+                DensityPreset::Spacious => "spacious",
+            }
+        ),
+        style,
     }
 }
 

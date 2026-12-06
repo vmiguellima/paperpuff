@@ -42,6 +42,7 @@ website/                      # Next.js 15 static-export showcase website (Paper
 | **Job URL Scraping (SSRF Guard)** | Enforces `http`/`https` schemes and blocks loopback, private RFC 1918, link-local, and metadata IP ranges before fetching public job postings. |
 | **OAuth Loopback Callback** | Binds ephemerally to `127.0.0.1:0` only during an active sign-in, validates CSRF `state`, OIDC `nonce`, and JWKS JWT signatures, and supports immediate user cancellation. |
 | **Least-Privilege Capabilities** | Tauri capabilities (`src-tauri/capabilities/default.json`) grant only `core:default`, `dialog:allow-open`, and `dialog:allow-save`. External browser launches are strictly backend-controlled for verified `https://` URLs. |
+| **Declarative AI & Custom Templates** | Custom and AI-generated CV templates use a closed, strongly-typed `CvTemplateStyle` JSON token schema (zero raw HTML, CSS, JavaScript, or external URLs). All colors are validated as `#RRGGBB` with WCAG 2.1 AA contrast guardrails, numeric dimensions are clamped to printable bounds, user style prompts are length-bounded and XML-delimited against prompt injection, and candidate PII is never sent during template generation. |
 
 ## Strict Factual Grounding (Zero Fabrication)
 
@@ -51,7 +52,11 @@ Every AI provider output passes through `src-tauri/src/ai/grounding.rs` before a
 2. Any unverified skill or language not present in your profile is stripped and logged in `integrity_notes`.
 3. Missing vacancy requirements are reported honestly in the **Fact Check** tab instead of being added to your resume.
 
-## Adding a New CV Layout
+## CV Templates & Adding New Layouts
+
+Paperpuff ships with two built-in layouts - **Classic Editorial** (`classic-editorial`, single-column) and **Modern Executive** (`modern-executive`, two-column architectural sidebar) - plus the **Templates Studio** (`src/features/templates/`) for custom declarative styling and AI template generation, persisted in encrypted SQLite (`custom_templates`) and rendered identically in React preview (`ConfigurableTemplateLayout`) and native Rust PDF export (`src-tauri/src/pdf/styled_renderer.rs`).
+
+To add another built-in CV layout:
 
 1. Create a React preview component implementing `CvLayoutProps` in `src/layouts/<layout-id>/` and register it in `src/layouts/registry.ts`.
 2. Implement `PdfLayoutRenderer` in `src-tauri/src/pdf/` and register it in `PdfLayoutRegistry::with_defaults()` (`src-tauri/src/pdf/registry.rs`).
