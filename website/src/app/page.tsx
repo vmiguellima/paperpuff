@@ -411,6 +411,12 @@ export default function HomePage() {
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <a
+              href={`mailto:${siteConfig.contactEmail}`}
+              title={siteConfig.contactEmail}
+            >
+              Contact
+            </a>
+            <a
               href={siteConfig.githubUrl}
               target="_blank"
               rel="noopener noreferrer"

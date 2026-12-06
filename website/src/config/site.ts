@@ -32,4 +32,6 @@ export const siteConfig = {
   githubSponsorsUrl:
     process.env.NEXT_PUBLIC_GITHUB_SPONSORS_URL ||
     "https://github.com/sponsors/vmiguellima",
+  contactEmail:
+    process.env.NEXT_PUBLIC_CONTACT_EMAIL || "inbox@paperpuff.me",
 } as const;

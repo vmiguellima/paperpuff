@@ -69,6 +69,13 @@ export default function NotFound() {
                 <Link href="/terms">Terms of Service</Link>
                 <span aria-hidden="true">·</span>
                 <a
+                  href={`mailto:${siteConfig.contactEmail}`}
+                  title={siteConfig.contactEmail}
+                >
+                  Contact
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
                   href={siteConfig.githubUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -164,6 +171,12 @@ export default function NotFound() {
           <nav className="footer-links" aria-label="Footer navigation">
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
+            <a
+              href={`mailto:${siteConfig.contactEmail}`}
+              title={siteConfig.contactEmail}
+            >
+              Contact
+            </a>
             <a
               href={siteConfig.githubUrl}
               target="_blank"
