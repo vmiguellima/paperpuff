@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PaperPuffBrandMark, PaperPuffMiniMark } from "@/components/BrandMark";
+import { GitHubNavButton } from "@/components/GitHubNavButton";
 import { siteConfig } from "@/config/site";
 
 export const metadata: Metadata = {
@@ -31,9 +32,7 @@ export default function NotFound() {
             <Link href="/terms" className="legal-nav-pill">
               Terms
             </Link>
-            <Link className="nav-cta" href="/#download">
-              Download free
-            </Link>
+            <GitHubNavButton />
           </nav>
         </div>
       </header>
