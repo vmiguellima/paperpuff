@@ -2,10 +2,33 @@ import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/LegalPageLayout";
 import { siteConfig } from "@/config/site";
 
+const pageTitle = "Privacy Policy - PaperPuff";
+const pageDescription =
+  "How PaperPuff handles your data: local-first, encrypted on your device, zero accounts, and zero tracking.";
+
 export const metadata: Metadata = {
-  title: "Privacy Policy - PaperPuff",
-  description:
-    "How PaperPuff handles your data: local-first, encrypted on your device, zero accounts, and zero tracking.",
+  title: pageTitle,
+  description: pageDescription,
+  openGraph: {
+    title: pageTitle,
+    description: pageDescription,
+    url: "/privacy",
+    siteName: siteConfig.name,
+    locale: "en_US",
+    type: "website",
+    images: [siteConfig.ogImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: pageTitle,
+    description: pageDescription,
+    images: [
+      {
+        url: siteConfig.ogImage.url,
+        alt: siteConfig.ogImage.alt,
+      },
+    ],
+  },
 };
 
 export default function PrivacyPolicyPage() {
