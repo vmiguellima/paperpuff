@@ -143,7 +143,7 @@ fn date_range_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?i)((?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4}-\d{2}|\d{4})\s*(?:[-–-]|to)\s*(present|current|now|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4}-\d{2}|\d{4})",
+            r"(?i)((?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4}-\d{2}|\d{4})\s*(?:[-–—]|to)\s*(present|current|now|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4}-\d{2}|\d{4})",
         )
         .expect("valid date range regex")
     })
@@ -295,7 +295,7 @@ fn parse_experiences(lines: &[&str]) -> Vec<RawExtractedExperience> {
         if let Some(current) = entries.last_mut() {
             if current.company.is_empty() && current.highlights.is_empty() && line.len() <= 90 {
                 let parts: Vec<&str> = line
-                    .split(['·', '|', '-'])
+                    .split(['·', '|', '—'])
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .collect();
@@ -325,7 +325,7 @@ fn split_role_company_location(text: &str) -> (String, String, String) {
         return (left.trim().to_string(), company, location);
     }
 
-    for sep in [" | ", " · ", " - ", " - "] {
+    for sep in [" | ", " · ", " — ", " - "] {
         if let Some((left, right)) = text.split_once(sep) {
             let right_parts: Vec<&str> = right.split(['·', '|']).map(str::trim).collect();
             let company = right_parts.first().copied().unwrap_or("").to_string();
@@ -363,7 +363,7 @@ fn parse_education(lines: &[&str]) -> Vec<RawExtractedEducation> {
             let without_dates = date_re
                 .replace(line, "")
                 .trim()
-                .trim_matches(|c: char| matches!(c, '|' | '·' | '-' | '–' | '-' | '(' | ')' | ','))
+                .trim_matches(|c: char| matches!(c, '|' | '·' | '-' | '–' | '—' | '(' | ')' | ','))
                 .trim()
                 .to_string();
 
@@ -424,7 +424,7 @@ fn split_degree_and_school(text: &str) -> (String, String, String) {
     let mut main = text;
     let mut institution = String::new();
 
-    for sep in [" · ", " | ", " - ", " - "] {
+    for sep in [" · ", " | ", " — ", " - "] {
         if let Some((left, right)) = text.split_once(sep) {
             main = left.trim();
             institution = right.trim().to_string();
