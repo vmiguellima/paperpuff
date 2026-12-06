@@ -29,25 +29,41 @@ export default function HomePage() {
         <section className="hero" id="top">
           <div className="wrap hero-grid">
             <div className="hero-copy">
-              <span className="eyebrow">
-                <i aria-hidden="true" /> Free desktop app for macOS &amp; Windows
-              </span>
-              <h1>
-                One CV for every job?{" "}
-                <span className="highlight">Bold strategy.</span>
-              </h1>
-              <p className="hero-lead">
-                Meet PaperPuff: the friendly desktop app that helps you tailor
-                your CV to each role, keep track of applications, and stay
-                entirely yourself.
-              </p>
+              <div className="hero-intro">
+                <span className="eyebrow">
+                  <i aria-hidden="true" />{" "}
+                  <span className="hero-copy-desktop">
+                    Free desktop app for macOS &amp; Windows
+                  </span>
+                  <span className="hero-copy-mobile">
+                    Free desktop app · macOS &amp; Windows
+                  </span>
+                </span>
+                <h1>
+                  One CV for every job?{" "}
+                  <span className="highlight">Bold strategy.</span>
+                </h1>
+                <p className="hero-lead">
+                  <span className="hero-copy-desktop">
+                    Meet PaperPuff: the friendly desktop app that helps you
+                    tailor your CV to each role, keep track of applications, and
+                    stay entirely yourself.
+                  </span>
+                  <span className="hero-copy-mobile">
+                    Tailor your CV to each role, track applications, and stay
+                    entirely yourself.
+                  </span>
+                </p>
+              </div>
 
-              <HeroDownloadCta />
+              <div className="hero-footer-copy">
+                <HeroDownloadCta />
 
-              <p className="proof-line">
-                <strong>100% still you.</strong> The AI can rephrase. It
-                can&apos;t invent a secret career as an astronaut.
-              </p>
+                <p className="proof-line">
+                  <strong>100% still you.</strong> The AI can rephrase. It
+                  can&apos;t invent a secret career as an astronaut.
+                </p>
+              </div>
             </div>
 
             <HeroAppShowcase />
