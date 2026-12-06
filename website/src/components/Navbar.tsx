@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { siteConfig } from "@/config/site";
 import { PaperPuffBrandMark } from "./BrandMark";
 import { BuyMeACoffeeButton } from "./BuyMeACoffeeButton";
+import { GitHubIcon, GitHubNavButton } from "./GitHubNavButton";
 
 const NAV_ITEMS = [
   { href: "#showcase", label: "See the app" },
@@ -13,37 +15,86 @@ const NAV_ITEMS = [
   { href: "#privacy", label: "Privacy" },
 ];
 
+const MOBILE_NAV_MEDIA_QUERY = "(max-width: 860px)";
+
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const pendingHashRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const mobileNavQuery = window.matchMedia(MOBILE_NAV_MEDIA_QUERY);
+    if (!mobileNavQuery.matches) {
+      setMenuOpen(false);
+      return;
+    }
+
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const prevBodyTop = document.body.style.top;
+
+    document.documentElement.classList.add("mobile-menu-open");
+    document.body.classList.add("mobile-menu-open");
+    document.body.style.top = `-${scrollY}px`;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMenuOpen(false);
     };
+    const onViewportChange = (e: MediaQueryListEvent) => {
+      if (!e.matches) setMenuOpen(false);
+    };
+
     window.addEventListener("keydown", onKeyDown);
+    mobileNavQuery.addEventListener("change", onViewportChange);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.classList.remove("mobile-menu-open");
+      document.body.classList.remove("mobile-menu-open");
+      document.body.style.top = prevBodyTop;
       window.removeEventListener("keydown", onKeyDown);
+      mobileNavQuery.removeEventListener("change", onViewportChange);
+
+      const pendingHash = pendingHashRef.current;
+      pendingHashRef.current = null;
+
+      window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+
+      if (pendingHash) {
+        if (pendingHash === "#top") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          const target = document.querySelector(pendingHash);
+          target?.scrollIntoView({ behavior: "smooth" });
+        }
+        window.history.replaceState(null, "", pendingHash);
+      }
     };
   }, [menuOpen]);
 
   const closeMenu = () => setMenuOpen(false);
 
+  const handleMobileAnchorClick = (
+    e: MouseEvent<HTMLAnchorElement>,
+    href: string
+  ) => {
+    if (!menuOpen) return;
+    if (href.startsWith("#")) {
+      e.preventDefault();
+      pendingHashRef.current = href;
+    }
+    setMenuOpen(false);
+  };
+
   return (
     <>
-      <header className="site-header">
+      <header className={`site-header ${menuOpen ? "is-menu-open" : ""}`}>
         <div className="wrap nav">
           <a
             className="brand"
             href="#top"
             aria-label="PaperPuff home"
-            onClick={closeMenu}
+            onClick={(e) => handleMobileAnchorClick(e, "#top")}
           >
             <PaperPuffBrandMark />
             <span className="brand-name">
@@ -60,9 +111,7 @@ export function Navbar() {
               </a>
             ))}
             <BuyMeACoffeeButton variant="compact" label="Support" />
-            <a className="nav-cta" href="#download">
-              Download free
-            </a>
+            <GitHubNavButton />
           </nav>
 
           {/* Animated Mobile Hamburger Toggle */}
@@ -103,7 +152,7 @@ export function Navbar() {
                 className="mobile-nav-link"
                 style={{ transitionDelay: menuOpen ? `${80 + idx * 45}ms` : "0ms" }}
                 tabIndex={menuOpen ? 0 : -1}
-                onClick={closeMenu}
+                onClick={(e) => handleMobileAnchorClick(e, item.href)}
               >
                 <span>{item.label}</span>
                 <span className="mobile-nav-arrow" aria-hidden="true">
@@ -121,21 +170,23 @@ export function Navbar() {
               className="button button-primary mobile-download-btn"
               href="#download"
               tabIndex={menuOpen ? 0 : -1}
-              onClick={closeMenu}
+              onClick={(e) => handleMobileAnchorClick(e, "#download")}
             >
               Download for macOS &amp; Windows
             </a>
             <div className="mobile-secondary-row">
               <BuyMeACoffeeButton label="Buy me a coffee" />
               <a
-                className="text-link"
+                className="text-link mobile-github-link"
                 href={siteConfig.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label="Open source on GitHub"
                 tabIndex={menuOpen ? 0 : -1}
                 onClick={closeMenu}
               >
-                GitHub source
+                <GitHubIcon size={16} />
+                <span>Open source</span>
               </a>
             </div>
           </div>

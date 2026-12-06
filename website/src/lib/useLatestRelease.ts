@@ -50,12 +50,12 @@ function pickAssets(assets: GithubAsset[]): {
   });
 
   const dmgAssets = assets.filter((a) => a.name.toLowerCase().endsWith(".dmg"));
-  const macosAppleAsset =
-    dmgAssets.find((a) => /aarch64|arm64|universal/i.test(a.name)) ??
-    dmgAssets[0] ??
-    null;
   const macosIntelAsset =
     dmgAssets.find((a) => /x64|x86_64|intel/i.test(a.name)) ?? null;
+  const macosAppleAsset =
+    dmgAssets.find((a) => /aarch64|arm64|universal/i.test(a.name)) ??
+    dmgAssets.find((a) => a !== macosIntelAsset) ??
+    null;
 
   const winAsset =
     assets.find((a) => /x64-setup\.exe$/i.test(a.name)) ??
@@ -98,7 +98,7 @@ export function useLatestRelease(): LatestReleaseInfo {
     macosApple: siteConfig.macosAppleDownloadUrl
       ? {
           url: siteConfig.macosAppleDownloadUrl,
-          fileName: "PaperPuff-macOS.dmg",
+          fileName: "PaperPuff-macOS-Apple-Silicon.dmg",
           sizeLabel: "",
         }
       : null,
