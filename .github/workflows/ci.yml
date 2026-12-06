@@ -3,8 +3,24 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "website/README.md"
+      - "LICENSE"
+      - ".github/FUNDING.yml"
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "website/README.md"
+      - "LICENSE"
+      - ".github/FUNDING.yml"
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -13,6 +29,7 @@ concurrency:
 jobs:
   changes:
     name: Detect Changed Paths
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.filter.outputs.app }}
@@ -49,13 +66,13 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED_FILES"
 
-          if echo "$CHANGED_FILES" | grep -qEv '^(website/|$)'; then
+          if echo "$CHANGED_FILES" | grep -qEv '^(website/|docs/|README\.md$|LICENSE$|\.github/FUNDING\.yml$|$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$CHANGED_FILES" | grep -qE '^(website/|\.github/workflows/ci\.yml$)'; then
+          if echo "$CHANGED_FILES" | grep -vE '^website/README\.md$' | grep -qE '^(website/|\.github/workflows/ci\.yml$)'; then
             echo "website=true" >> "$GITHUB_OUTPUT"
           else
             echo "website=false" >> "$GITHUB_OUTPUT"
