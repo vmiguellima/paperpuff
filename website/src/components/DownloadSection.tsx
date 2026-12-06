@@ -22,8 +22,43 @@ export function DownloadSection() {
   const visitorOs = useVisitorOs();
   const release = useLatestRelease();
 
-  const macPrimaryHref = release.macosApple?.url ?? release.releasePageUrl;
-  const macIsDirect = Boolean(release.macosApple?.url);
+  const macPrimaryAsset = release.macosApple ?? release.macosIntel;
+  const macPrimaryHref = macPrimaryAsset?.url ?? release.releasePageUrl;
+  const macIsDirect = Boolean(macPrimaryAsset?.url);
+  const macSecondaryAsset =
+    release.macosApple &&
+    release.macosIntel &&
+    release.macosIntel.url !== release.macosApple.url
+      ? release.macosIntel
+      : null;
+
+  const macPrimaryIsUniversal = Boolean(
+    release.macosApple &&
+      !macSecondaryAsset &&
+      /universal/i.test(
+        `${release.macosApple.fileName} ${release.macosApple.url}`
+      )
+  );
+  const macPrimaryIsIntelOnly = Boolean(
+    !release.macosApple && release.macosIntel
+  );
+
+  const macSubtitle = macPrimaryIsUniversal
+    ? "Universal installer (.dmg) for Apple Silicon & Intel. Requires macOS 12 or newer."
+    : macPrimaryIsIntelOnly
+      ? "Intel installer (.dmg). Requires macOS 12 or newer."
+      : release.macosApple && !macSecondaryAsset
+        ? "Apple Silicon installer (.dmg). Requires macOS 12 or newer."
+        : "Apple Silicon & Intel installers (.dmg). Requires macOS 12 or newer.";
+
+  const macPrimaryLabel = !macIsDirect
+    ? "Download for macOS"
+    : macPrimaryIsUniversal
+      ? "Download for macOS"
+      : macPrimaryIsIntelOnly
+        ? "Download for Intel"
+        : "Download for Apple Silicon";
+
   const winHref = release.windows?.url ?? release.releasePageUrl;
   const winIsDirect = Boolean(release.windows?.url);
 
@@ -56,40 +91,36 @@ export function DownloadSection() {
             </div>
 
             <h3>PaperPuff for macOS</h3>
-            <p className="download-sub">
-              Universal / Apple Silicon &amp; Intel installer (.dmg). Requires
-              macOS 12 or newer.
-            </p>
+            <p className="download-sub">{macSubtitle}</p>
 
             <div className="download-actions">
               <a
                 className="button button-primary download-btn"
                 href={macPrimaryHref}
-                {...(macIsDirect
-                  ? { download: release.macosApple?.fileName }
+                {...(macIsDirect && macPrimaryAsset
+                  ? { download: macPrimaryAsset.fileName }
                   : { target: "_blank", rel: "noopener noreferrer" })}
               >
                 <span>
-                  Download for macOS
-                  {release.macosApple?.sizeLabel
-                    ? ` (${release.macosApple.sizeLabel})`
+                  {macPrimaryLabel}
+                  {macPrimaryAsset?.sizeLabel
+                    ? ` (${macPrimaryAsset.sizeLabel})`
                     : ""}
                 </span>
               </a>
 
-              {release.macosIntel &&
-                release.macosIntel.url !== release.macosApple?.url && (
-                  <a
-                    className="download-alt-link"
-                    href={release.macosIntel.url}
-                    download={release.macosIntel.fileName}
-                  >
-                    Using an older Intel Mac? Download Intel installer
-                    {release.macosIntel.sizeLabel
-                      ? ` (${release.macosIntel.sizeLabel})`
-                      : ""}
-                  </a>
-                )}
+              {macSecondaryAsset && (
+                <a
+                  className="download-alt-link"
+                  href={macSecondaryAsset.url}
+                  download={macSecondaryAsset.fileName}
+                >
+                  Download for Intel
+                  {macSecondaryAsset.sizeLabel
+                    ? ` (${macSecondaryAsset.sizeLabel})`
+                    : ""}
+                </a>
+              )}
             </div>
 
             <p className="download-footnote">
