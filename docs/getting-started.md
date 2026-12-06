@@ -41,4 +41,14 @@ Go to **Profile** and click **Import existing CV**:
 2. Paste a job vacancy URL (or paste the job description directly for login-gated boards).
 3. Review the extracted role details and click **Generate tailored CV**.
 4. Inspect the **Fact Check** tab to see matched strengths, missing vacancy requirements (reported honestly instead of fabricated), and verified source counts.
-5. Tweak bullets or toggle sections side by side with the live A4 / US Letter preview, then click **Export PDF**.
+5. Pick a layout (**Classic Editorial**, **Modern Executive**, or any saved custom template) from the **Layout** selector, tweak bullets or toggle sections side by side with the live A4 / US Letter preview, then click **Export PDF**.
+
+## 5. Customize or Generate CV Templates (Optional)
+
+Open **Templates** in the sidebar (or click **Studio** from any application preview toolbar) to personalize how your CVs look:
+
+- **Library**: Preview the built-in **Classic Editorial** (single-column) and **Modern Executive** (two-column sidebar) layouts, set your default layout, or click **Customize copy** to create your own variant.
+- **Customize Style**: Adjust structure (single-column or left/right sidebar), header style, section headings, color palette (with live WCAG AA contrast checks), bundled Liberation Sans & Serif font pairings, spacing, skill styles, bullet markers, and section order - then test with **Sample PDF**.
+- **AI Generator**: Describe a visual style in plain English (or refine your current style) using ChatGPT, OpenAI API, Claude, Gemini, Ollama, or the zero-network **Built-in Offline Matcher**. Only your visual style prompt is used - your personal CV data is never sent during template generation.
+
+See [CV Templates & AI Template Studio](templates.md) for the full list of styling options and print-safety guardrails.
