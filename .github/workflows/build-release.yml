@@ -95,18 +95,48 @@ jobs:
             echo "draft=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Configure optional macOS code signing & notarization
+        if: runner.os == 'macOS' && steps.release_mode.outputs.is_release == 'true'
+        shell: bash
+        env:
+          SECRET_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          SECRET_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SECRET_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          SECRET_APPLE_ID: ${{ secrets.APPLE_ID }}
+          SECRET_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          export_env() {
+            local name="$1"
+            local value="$2"
+            local delimiter="__TAURI_ENV_$(uuidgen)__"
+            {
+              echo "${name}<<${delimiter}"
+              printf '%s\n' "${value}"
+              echo "${delimiter}"
+            } >> "$GITHUB_ENV"
+          }
+
+          # Tauri treats an empty-but-defined APPLE_CERTIFICATE as "sign now" and
+          # fails `security import -f pkcs12`, so only export these when configured.
+          if [[ -n "$SECRET_APPLE_CERTIFICATE" ]]; then
+            export_env "APPLE_CERTIFICATE" "$SECRET_APPLE_CERTIFICATE"
+            export_env "APPLE_CERTIFICATE_PASSWORD" "$SECRET_APPLE_CERTIFICATE_PASSWORD"
+            if [[ -n "$SECRET_APPLE_SIGNING_IDENTITY" ]]; then
+              export_env "APPLE_SIGNING_IDENTITY" "$SECRET_APPLE_SIGNING_IDENTITY"
+            fi
+            if [[ -n "$SECRET_APPLE_ID" && -n "$SECRET_APPLE_PASSWORD" && -n "$SECRET_APPLE_TEAM_ID" ]]; then
+              export_env "APPLE_ID" "$SECRET_APPLE_ID"
+              export_env "APPLE_PASSWORD" "$SECRET_APPLE_PASSWORD"
+              export_env "APPLE_TEAM_ID" "$SECRET_APPLE_TEAM_ID"
+            fi
+          fi
+
       - name: Build & attach installers to GitHub Release
         if: steps.release_mode.outputs.is_release == 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional Apple signing & notarization secrets (configure when ready to notarize macOS builds)
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tagName: ${{ steps.release_mode.outputs.tag_name }}
           releaseName: "Paperpuff ${{ steps.release_mode.outputs.tag_name }}"
