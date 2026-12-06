@@ -54,7 +54,7 @@ Every AI provider output passes through `src-tauri/src/ai/grounding.rs` before a
 
 ## CV Templates & Adding New Layouts
 
-Paperpuff ships with two built-in layouts — **Classic Editorial** (`classic-editorial`, single-column) and **Modern Executive** (`modern-executive`, two-column architectural sidebar) — plus the **Templates Studio** (`src/features/templates/`) for custom declarative styling and AI template generation, persisted in encrypted SQLite (`custom_templates`) and rendered identically in React preview (`ConfigurableTemplateLayout`) and native Rust PDF export (`src-tauri/src/pdf/styled_renderer.rs`).
+Paperpuff ships with two built-in layouts - **Classic Editorial** (`classic-editorial`, single-column) and **Modern Executive** (`modern-executive`, two-column architectural sidebar) - plus the **Templates Studio** (`src/features/templates/`) for custom declarative styling and AI template generation, persisted in encrypted SQLite (`custom_templates`) and rendered identically in React preview (`ConfigurableTemplateLayout`) and native Rust PDF export (`src-tauri/src/pdf/styled_renderer.rs`).
 
 To add another built-in CV layout:
 

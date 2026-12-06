@@ -275,7 +275,7 @@ export function AiTemplateGeneratorPanel({
           <strong>Privacy &amp; injection-free design</strong>
         </div>
         <span>
-          Only your visual style description is sent to the selected AI provider — never your
+          Only your visual style description is sent to the selected AI provider - never your
           personal CV data. Outputs are strictly validated declarative tokens with WCAG contrast
           guardrails (zero raw HTML, CSS, or scripts).
         </span>

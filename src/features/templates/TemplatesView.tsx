@@ -250,7 +250,7 @@ export function TemplatesView({
         <div className="page-header-text">
           <h1>CV Templates</h1>
           <p>
-            Choose built-in layouts, craft custom styles, or generate new templates with AI — with exact PDF export parity.
+            Choose built-in layouts, craft custom styles, or generate new templates with AI - with exact PDF export parity.
           </p>
         </div>
 

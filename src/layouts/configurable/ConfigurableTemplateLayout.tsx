@@ -20,7 +20,7 @@ interface ConfigurableTemplateLayoutProps extends CvLayoutProps {
 /**
  * Safe, declarative CV preview renderer supporting both single-column and two-column sidebar layouts,
  * 4 header styles, 4 section heading styles, 3 skill styles, 3 font pairings, custom palettes,
- * spacing density, and custom section ordering — matching `styled_renderer.rs` 1:1 with zero raw HTML/CSS injection.
+ * spacing density, and custom section ordering - matching `styled_renderer.rs` 1:1 with zero raw HTML/CSS injection.
  */
 export function ConfigurableTemplateLayout({
   document,
@@ -222,7 +222,7 @@ export function ConfigurableTemplateLayout({
                 {visibleLanguages.map((lang) => (
                   <div key={lang.sourceId}>
                     {lang.proficiency.trim()
-                      ? `${lang.name} — ${lang.proficiency}`
+                      ? `${lang.name} - ${lang.proficiency}`
                       : lang.name}
                   </div>
                 ))}

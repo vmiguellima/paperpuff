@@ -253,7 +253,7 @@ export function TemplateStyleEditor({
           >
             {contrastOk
               ? `WCAG AA (${bodyContrast.toFixed(1)}:1)`
-              : "Low contrast — auto-corrected on save"}
+              : "Low contrast - auto-corrected on save"}
           </span>
         </div>
 

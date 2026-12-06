@@ -5,7 +5,7 @@ import { GitHubNavButton } from "@/components/GitHubNavButton";
 import { siteConfig } from "@/config/site";
 
 export const metadata: Metadata = {
-  title: `Page Not Found — ${siteConfig.name}`,
+  title: `Page Not Found - ${siteConfig.name}`,
   description: `This page could not be found on ${siteConfig.name}.`,
 };
 
@@ -86,7 +86,7 @@ export default function NotFound() {
               <div className="window-bar">
                 <div className="window-logo">
                   <PaperPuffMiniMark />
-                  <span>PaperPuff — Fact Check</span>
+                  <span>PaperPuff - Fact Check</span>
                 </div>
                 <div className="window-dots not-found-dots" aria-hidden="true">
                   <i />

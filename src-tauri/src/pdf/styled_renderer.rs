@@ -1140,7 +1140,7 @@ fn draw_languages_section(
             let line = if lang.proficiency.trim().is_empty() {
                 lang.name.clone()
             } else {
-                format!("{} — {}", lang.name, lang.proficiency)
+                format!("{} - {}", lang.name, lang.proficiency)
             };
             draw_wrapped_text(
                 canvas,
