@@ -10,7 +10,9 @@ Paperpuff separates **AI inference** (`AiProvider`) from **browser authenticatio
 | **Anthropic (Claude)** | Planned via `OAuthProvider` | Anthropic API Key | - |
 | **Google Gemini** | Planned via `OAuthProvider` | Google AI API Key | - |
 | **OpenAI-Compatible** | - | Optional (OpenRouter, Groq, etc.) | Ollama, LM Studio, vLLM |
-| **Built-in Offline Matcher** | - | Not required | 100% local, zero network |
+| **Built-in Offline Matcher** | - | Not required | 100% local, zero network (includes offline CV template style synthesizer) |
+
+Every provider above powers job extraction, CV profile prefill, factual CV tailoring, and declarative [AI Template Generation](templates.md#3-ai-generator-online-or-offline).
 
 ## How Sign in with ChatGPT Works
 
@@ -36,6 +38,6 @@ Paperpuff implements OpenAI's official open-source [ChatGPT Plan Usage](https://
 
 ## Extending Paperpuff with a New AI Provider
 
-1. Implement `AiProvider` in `src-tauri/src/ai/<your_provider>.rs`.
+1. Implement `AiProvider` (`extract_job`, `extract_profile`, `tailor_cv`, and `generate_template`) in `src-tauri/src/ai/<your_provider>.rs`. For `generate_template`, reuse `TEMPLATE_GENERATION_SYSTEM_PROMPT` and `build_template_generation_user_prompt()` from `src-tauri/src/ai/prompts.rs` - the returned `RawGeneratedTemplate` is validated and WCAG-checked automatically by `template_service.rs`.
 2. Register it in `ProviderRegistry::with_defaults()` (`src-tauri/src/ai/registry.rs`).
 3. Add a default `ProviderConfig` entry in `AppSettings::default()` (`src-tauri/src/domain/settings.rs`).
