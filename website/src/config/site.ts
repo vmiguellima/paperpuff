@@ -2,15 +2,18 @@ export const siteConfig = {
   name: "PaperPuff",
   domainLabel: "PaperPuff",
   domainSuffix: ".me",
+  siteUrl: (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://paperpuff.me"
+  ).replace(/\/+$/, ""),
   tagline: "A little CV sidekick",
   description:
     "PaperPuff is a free, open-source desktop app for macOS and Windows that tailors, previews, and exports your CV for every job - without ever inventing qualifications or experience.",
-  githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO || "vmiguellima/applykit",
+  githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO || "vmiguellima/paperpuff",
   githubUrl:
-    process.env.NEXT_PUBLIC_GITHUB_URL || "https://github.com/vmiguellima/applykit",
+    process.env.NEXT_PUBLIC_GITHUB_URL || "https://github.com/vmiguellima/paperpuff",
   releasesUrl:
     process.env.NEXT_PUBLIC_RELEASES_URL ||
-    "https://github.com/vmiguellima/applykit/releases/latest",
+    "https://github.com/vmiguellima/paperpuff/releases/latest",
   macosAppleDownloadUrl:
     process.env.NEXT_PUBLIC_MACOS_APPLE_DOWNLOAD_URL || "",
   macosIntelDownloadUrl:

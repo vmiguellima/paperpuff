@@ -4,7 +4,7 @@ Welcome to **Paperpuff** - a local-first desktop app for tailoring CVs to job va
 
 ## 1. Install Paperpuff
 
-Download the latest installer from the [Releases page](https://github.com/vmiguellima/applykit/releases/latest) (or directly from the Paperpuff website):
+Download the latest installer from the [Releases page](https://github.com/vmiguellima/paperpuff/releases/latest) (or directly from the Paperpuff website):
 
 - **macOS (Apple Silicon - M1/M2/M3/M4)**: `Paperpuff_*_aarch64.dmg`
 - **macOS (Intel)**: `Paperpuff_*_x64.dmg`

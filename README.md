@@ -9,14 +9,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/vmiguellima/applykit/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/vmiguellima/applykit/ci.yml?branch=main&label=CI&style=flat-square" alt="CI status" />
+  <a href="https://github.com/vmiguellima/paperpuff/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/vmiguellima/paperpuff/ci.yml?branch=main&label=CI&style=flat-square" alt="CI status" />
   </a>
-  <a href="https://github.com/vmiguellima/applykit/actions/workflows/build-release.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/vmiguellima/applykit/build-release.yml?label=macOS%20%26%20Windows%20Builds&style=flat-square" alt="Desktop builds" />
+  <a href="https://github.com/vmiguellima/paperpuff/actions/workflows/build-release.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/vmiguellima/paperpuff/build-release.yml?label=macOS%20%26%20Windows%20Builds&style=flat-square" alt="Desktop builds" />
   </a>
-  <a href="https://github.com/vmiguellima/applykit/releases/latest">
-    <img src="https://img.shields.io/github/v/release/vmiguellima/applykit?include_prereleases&label=Download&color=E0007A&style=flat-square" alt="Latest release" />
+  <a href="https://github.com/vmiguellima/paperpuff/releases/latest">
+    <img src="https://img.shields.io/github/v/release/vmiguellima/paperpuff?include_prereleases&label=Download&color=E0007A&style=flat-square" alt="Latest release" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-001850?style=flat-square" alt="MIT License" />
@@ -85,7 +85,7 @@
 
 ## Download
 
-Grab the latest prebuilt desktop installer from [GitHub Releases](https://github.com/vmiguellima/applykit/releases/latest):
+Grab the latest prebuilt desktop installer from [GitHub Releases](https://github.com/vmiguellima/paperpuff/releases/latest):
 
 | Platform | Installer |
 | :--- | :--- |
