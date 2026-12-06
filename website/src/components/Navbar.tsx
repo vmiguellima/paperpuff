@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { siteConfig } from "@/config/site";
@@ -15,12 +16,16 @@ interface NavbarProps {
 const MOBILE_NAV_MEDIA_QUERY = "(max-width: 860px)";
 
 export function Navbar({ isSubpage = false }: NavbarProps) {
+  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const pendingHashRef = useRef<string | null>(null);
+
+  const normalizedPath = (pathname || "/").replace(/\/+$/, "") || "/";
 
   const navItems = [
     { href: isSubpage ? "/#showcase" : "#showcase", label: "See the app", isRoute: false },
     { href: "/templates", label: "Templates", isRoute: true },
+    { href: "/applications", label: "Applications", isRoute: true },
     { href: isSubpage ? "/#connect-ai" : "#connect-ai", label: "Connect AI", isRoute: false },
     { href: isSubpage ? "/#features" : "#features", label: "Features", isRoute: false },
     { href: isSubpage ? "/#privacy" : "#privacy", label: "Privacy", isRoute: false },
@@ -132,7 +137,8 @@ export function Navbar({ isSubpage = false }: NavbarProps) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={isSubpage ? "nav-active" : undefined}
+                  className={normalizedPath === item.href ? "nav-active" : undefined}
+                  aria-current={normalizedPath === item.href ? "page" : undefined}
                 >
                   {item.label}
                 </Link>

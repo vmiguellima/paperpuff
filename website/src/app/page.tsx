@@ -124,6 +124,9 @@ export default function HomePage() {
                   date, notes, and status so you always know which version you
                   sent where.
                 </p>
+                <Link className="feature-link" href="/applications">
+                  Explore application tracking →
+                </Link>
               </article>
 
               <article className="feature">
@@ -388,6 +391,7 @@ export default function HomePage() {
           <nav className="footer-links" aria-label="Footer navigation">
             <a href="#download">Download</a>
             <Link href="/templates">Templates</Link>
+            <Link href="/applications">Applications</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <a

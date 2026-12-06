@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 interface ProductScreen {
@@ -10,6 +11,8 @@ interface ProductScreen {
   description: string;
   imageSrc: string;
   imageAlt: string;
+  ctaHref?: string;
+  ctaLabel?: string;
 }
 
 const PRODUCT_SCREENS: ProductScreen[] = [
@@ -56,6 +59,8 @@ const PRODUCT_SCREENS: ProductScreen[] = [
     imageSrc: "/images/showcase-tracker.png",
     imageAlt:
       "PaperPuff Applications view listing tracked roles, companies, dates, and status dropdowns",
+    ctaHref: "/applications",
+    ctaLabel: "Explore Track Applications →",
   },
 ];
 
@@ -120,9 +125,14 @@ export function ProductShowcase() {
 
           <div className="showcase-caption">
             <span className="showcase-caption-badge">{current.badge}</span>
-            <div>
+            <div className="showcase-caption-copy">
               <h3>{current.title}</h3>
               <p>{current.description}</p>
+              {current.ctaHref && current.ctaLabel && (
+                <Link className="showcase-caption-link" href={current.ctaHref}>
+                  {current.ctaLabel}
+                </Link>
+              )}
             </div>
           </div>
         </div>
