@@ -95,7 +95,11 @@ export default function PrivacyPolicyPage() {
           You can delete your local PaperPuff database, remove stored keys from
           Settings, or revoke OAuth access in your provider&apos;s settings at
           any time. Because we do not collect personal data, we hold no copy to
-          retain or delete. Questions can be opened on our{" "}
+          retain or delete. Questions or privacy inquiries can be sent to{" "}
+          <a href={`mailto:${siteConfig.contactEmail}`}>
+            {siteConfig.contactEmail}
+          </a>{" "}
+          or opened on our{" "}
           <a
             href={`${siteConfig.githubUrl}/issues`}
             target="_blank"

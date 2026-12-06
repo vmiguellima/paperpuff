@@ -120,6 +120,26 @@ export default function TermsOfServicePage() {
           from time to time by updating the date at the top of this page.
         </p>
       </section>
+
+      <section>
+        <h2>7. Contact</h2>
+        <p>
+          If you have questions about these Terms of Service or PaperPuff, email
+          us at{" "}
+          <a href={`mailto:${siteConfig.contactEmail}`}>
+            {siteConfig.contactEmail}
+          </a>{" "}
+          or open an issue on our{" "}
+          <a
+            href={`${siteConfig.githubUrl}/issues`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub repository
+          </a>
+          .
+        </p>
+      </section>
     </LegalPageLayout>
   );
 }
