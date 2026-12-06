@@ -24,10 +24,6 @@ impl PayloadCipher {
     /// If the OS secret store is available, a device-local 256-bit key is retrieved or generated
     /// and persisted inside the OS credential store.
     pub fn from_secret_store(secret_store: &Arc<dyn SecretStore>) -> Self {
-        if !secret_store.is_available() {
-            return Self { cipher: None };
-        }
-
         let key_bytes = match secret_store.get_secret(DATA_ENCRYPTION_KEY_SLOT) {
             Ok(Some(encoded)) => match BASE64.decode(encoded.trim()) {
                 Ok(bytes) if bytes.len() == KEY_LEN => Some(bytes),

@@ -109,10 +109,12 @@ pub fn list_oauth_statuses(services: &AppServices) -> Vec<OAuthAccountStatus> {
         .map(|provider| {
             let pid = provider.provider_id();
             let desc = provider.descriptor();
-            let reg = load_registration(services, pid);
             match load_session(services, pid).ok().flatten() {
                 Some(session) => session.to_public_status(&desc, backend),
-                None => disconnected_status(pid, desc.manage_usage_url, reg.as_ref(), backend),
+                None => {
+                    let reg = load_registration(services, pid);
+                    disconnected_status(pid, desc.manage_usage_url, reg.as_ref(), backend)
+                }
             }
         })
         .collect()
@@ -254,12 +256,15 @@ pub async fn sign_out_oauth(
 
     delete_session(services, provider_id)?;
 
-    if let Some(mut reg) = load_registration(services, provider_id) {
-        reg.needs_reauth = false;
-        let _ = save_registration(services, provider_id, &reg);
-    }
-
-    let reg = load_registration(services, provider_id);
+    let reg = if let Some(mut reg) = load_registration(services, provider_id) {
+        if reg.needs_reauth {
+            reg.needs_reauth = false;
+            let _ = save_registration(services, provider_id, &reg);
+        }
+        Some(reg)
+    } else {
+        None
+    };
     let status = disconnected_status(
         provider_id,
         descriptor.manage_usage_url,
