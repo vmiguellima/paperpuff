@@ -1255,7 +1255,10 @@ section {
 .download-btn {
   width: 100%;
   min-height: 54px;
+  padding: 10px 20px;
   font-size: 15.5px;
+  white-space: normal;
+  text-align: center;
 }
 
 .download-btn-win {
