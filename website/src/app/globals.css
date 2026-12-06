@@ -391,6 +391,12 @@ button:focus-visible {
   flex-wrap: wrap;
 }
 
+.mobile-github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 /* Hero Section */
 .hero {
   position: relative;

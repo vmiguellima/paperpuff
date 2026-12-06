@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { siteConfig } from "@/config/site";
 import { PaperPuffBrandMark } from "./BrandMark";
 import { BuyMeACoffeeButton } from "./BuyMeACoffeeButton";
+import { GitHubIcon, GitHubNavButton } from "./GitHubNavButton";
 
 const NAV_ITEMS = [
   { href: "#showcase", label: "See the app" },
@@ -60,9 +61,7 @@ export function Navbar() {
               </a>
             ))}
             <BuyMeACoffeeButton variant="compact" label="Support" />
-            <a className="nav-cta" href="#download">
-              Download free
-            </a>
+            <GitHubNavButton />
           </nav>
 
           {/* Animated Mobile Hamburger Toggle */}
@@ -128,14 +127,16 @@ export function Navbar() {
             <div className="mobile-secondary-row">
               <BuyMeACoffeeButton label="Buy me a coffee" />
               <a
-                className="text-link"
+                className="text-link mobile-github-link"
                 href={siteConfig.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label="Open source on GitHub"
                 tabIndex={menuOpen ? 0 : -1}
                 onClick={closeMenu}
               >
-                GitHub source
+                <GitHubIcon size={16} />
+                <span>Open source</span>
               </a>
             </div>
           </div>
