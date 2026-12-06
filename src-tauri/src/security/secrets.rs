@@ -51,11 +51,18 @@ pub const DATA_ENCRYPTION_KEY_SLOT: &str = "paperpuff:data_encryption_key";
 
 /// Legacy individual OS credential slots created by earlier versions of Paperpuff before
 /// secrets were consolidated into `VAULT_SLOT`.
+///
+/// Notes:
+/// - `OAUTH_HOST_ID_SLOT` is intentionally excluded: it is only an opaque random UUID used
+///   during interactive browser sign-in, so reading it on startup would add an extra macOS
+///   Keychain prompt during migration. If needed later, a fresh host ID is stored in the vault.
+/// - `provider_oauth_session_slot("openai")` is migrated before `provider_oauth_registration_slot`
+///   so an active session can synthesize its registration record without reading a second
+///   legacy Keychain item.
 #[cfg_attr(target_os = "windows", allow(dead_code))]
 fn known_legacy_slots() -> Vec<String> {
     vec![
         DATA_ENCRYPTION_KEY_SLOT.to_string(),
-        OAUTH_HOST_ID_SLOT.to_string(),
         provider_api_key_slot("openai"),
         provider_api_key_slot("anthropic"),
         provider_api_key_slot("gemini"),
@@ -254,7 +261,31 @@ impl<B: KeyringBackend> VaultSecretStore<B> {
         // abort without writing a partial vault so existing keys are never lost.
         let mut migrated = BTreeMap::new();
         for slot in &self.legacy_slots {
+            if migrated.contains_key(slot) {
+                continue;
+            }
             if let Some(value) = self.backend.get_raw(slot)? {
+                if let Some(provider_id) = slot
+                    .strip_prefix("provider:")
+                    .and_then(|rest| rest.strip_suffix(":oauth_session"))
+                {
+                    if let Ok(session) =
+                        serde_json::from_str::<crate::auth::session::OAuthSecretSession>(&value)
+                    {
+                        let reg = crate::auth::session::OAuthClientRegistration {
+                            client_id: session.client_id,
+                            account_id: Some(session.account_id),
+                            email: session.email,
+                            needs_reauth: false,
+                        };
+                        if let Ok(reg_json) = serde_json::to_string(&reg) {
+                            migrated.insert(
+                                provider_oauth_registration_slot(provider_id),
+                                reg_json,
+                            );
+                        }
+                    }
+                }
                 migrated.insert(slot.clone(), value);
             }
         }
@@ -763,6 +794,74 @@ mod tests {
                 .unwrap()
                 .as_deref(),
             Some("legacy-reg")
+        );
+        assert_eq!(backend.get_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.existing_entry_reads.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn vault_migration_skips_host_id_and_synthesizes_registration_from_session() {
+        use crate::auth::session::{OAuthClientRegistration, OAuthSecretSession};
+
+        let session = OAuthSecretSession {
+            provider_id: "openai".into(),
+            account_id: "sub_legacy".into(),
+            client_id: "client_legacy".into(),
+            email: Some("ada@example.com".into()),
+            display_name: Some("Ada".into()),
+            issuer: "https://auth.openai.com".into(),
+            access_token: "tok_access".into(),
+            refresh_token: Some("tok_refresh".into()),
+            id_token: None,
+            token_type: "Bearer".into(),
+            expires_at_epoch: chrono::Utc::now().timestamp() + 3600,
+            scopes: vec!["openid".into()],
+            plan_usage_enabled: true,
+            saved_at: chrono::Utc::now().to_rfc3339(),
+        };
+        let session_json = serde_json::to_string(&session).unwrap();
+
+        let backend = MockKeyringBackend::with_entries(&[
+            (DATA_ENCRYPTION_KEY_SLOT, "legacy-enc-key"),
+            (OAUTH_HOST_ID_SLOT, "urn:uuid:old-host-id"),
+            (&provider_oauth_session_slot("openai"), &session_json),
+            (
+                &provider_oauth_registration_slot("openai"),
+                "{\"clientId\":\"client_legacy\",\"accountId\":\"sub_legacy\",\"email\":\"ada@example.com\",\"needsReauth\":false}",
+            ),
+        ]);
+
+        let first_launch = VaultSecretStore::new(Arc::clone(&backend), known_legacy_slots());
+        assert_eq!(
+            first_launch
+                .get_secret(DATA_ENCRYPTION_KEY_SLOT)
+                .unwrap()
+                .as_deref(),
+            Some("legacy-enc-key")
+        );
+        // Only data_encryption_key + oauth_session should have been read (2 prompts, not 4!).
+        assert_eq!(backend.existing_entry_reads.load(Ordering::SeqCst), 2);
+
+        // Registration was synthesized directly from the migrated session without reading the legacy slot.
+        let reg_raw = first_launch
+            .get_secret(&provider_oauth_registration_slot("openai"))
+            .unwrap()
+            .expect("registration should be synthesized from session");
+        let reg: OAuthClientRegistration = serde_json::from_str(&reg_raw).unwrap();
+        assert_eq!(reg.client_id, "client_legacy");
+        assert_eq!(reg.account_id.as_deref(), Some("sub_legacy"));
+        assert_eq!(reg.email.as_deref(), Some("ada@example.com"));
+        assert!(!reg.needs_reauth);
+
+        // Next launch reads only the single consolidated vault item.
+        backend.reset_counts();
+        let second_launch = VaultSecretStore::new(Arc::clone(&backend), known_legacy_slots());
+        assert_eq!(
+            second_launch
+                .get_secret(DATA_ENCRYPTION_KEY_SLOT)
+                .unwrap()
+                .as_deref(),
+            Some("legacy-enc-key")
         );
         assert_eq!(backend.get_calls.load(Ordering::SeqCst), 1);
         assert_eq!(backend.existing_entry_reads.load(Ordering::SeqCst), 1);

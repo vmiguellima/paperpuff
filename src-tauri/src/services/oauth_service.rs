@@ -109,10 +109,12 @@ pub fn list_oauth_statuses(services: &AppServices) -> Vec<OAuthAccountStatus> {
         .map(|provider| {
             let pid = provider.provider_id();
             let desc = provider.descriptor();
-            let reg = load_registration(services, pid);
             match load_session(services, pid).ok().flatten() {
                 Some(session) => session.to_public_status(&desc, backend),
-                None => disconnected_status(pid, desc.manage_usage_url, reg.as_ref(), backend),
+                None => {
+                    let reg = load_registration(services, pid);
+                    disconnected_status(pid, desc.manage_usage_url, reg.as_ref(), backend)
+                }
             }
         })
         .collect()
