@@ -161,8 +161,8 @@ export function MiniCvPreview({ styleSpec, size = "full" }: MiniCvPreviewProps) 
             <h4 className={headingClass}>Languages</h4>
             {inSidebar ? (
               <div className="tp-lang-stack">
-                <span>Swedish — Native</span>
-                <span>English — Fluent</span>
+                <span>Swedish - Native</span>
+                <span>English - Fluent</span>
               </div>
             ) : (
               <p className="tp-prose">Swedish (Native) · English (Fluent)</p>
