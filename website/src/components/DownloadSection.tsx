@@ -1,6 +1,7 @@
 "use client";
 
-import { useLatestRelease, useVisitorOs } from "@/lib/useLatestRelease";
+import { useDownloadContext } from "./DownloadProvider";
+import type { ActiveDownload } from "./DownloadThankYouModal";
 
 function AppleIcon() {
   return (
@@ -18,49 +19,163 @@ function WindowsIcon() {
   );
 }
 
-export function DownloadSection() {
-  const visitorOs = useVisitorOs();
-  const release = useLatestRelease();
+function DownloadArrowIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 4v12" />
+      <path d="m7 11 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
+  );
+}
 
-  const macPrimaryAsset = release.macosApple ?? release.macosIntel;
-  const macPrimaryHref = macPrimaryAsset?.url ?? release.releasePageUrl;
-  const macIsDirect = Boolean(macPrimaryAsset?.url);
-  const macSecondaryAsset =
+export function DownloadSection() {
+  const { visitorOs, macArch, release, notifyDownloadStarted } =
+    useDownloadContext();
+
+  const hasSeparateMacBuilds = Boolean(
     release.macosApple &&
-    release.macosIntel &&
-    release.macosIntel.url !== release.macosApple.url
-      ? release.macosIntel
-      : null;
+      release.macosIntel &&
+      release.macosIntel.url !== release.macosApple.url
+  );
 
   const macPrimaryIsUniversal = Boolean(
     release.macosApple &&
-      !macSecondaryAsset &&
+      !hasSeparateMacBuilds &&
       /universal/i.test(
         `${release.macosApple.fileName} ${release.macosApple.url}`
       )
   );
+
   const macPrimaryIsIntelOnly = Boolean(
-    !release.macosApple && release.macosIntel
+    !release.loading && !release.macosApple && release.macosIntel
   );
+
+  const macPrimaryIsAppleOnly = Boolean(
+    !release.loading &&
+      release.macosApple &&
+      !release.macosIntel &&
+      !macPrimaryIsUniversal
+  );
+
+  const showDualMacButtons =
+    !macPrimaryIsUniversal && !macPrimaryIsIntelOnly && !macPrimaryIsAppleOnly;
+
+  const preferIntelFirst = macArch === "intel";
 
   const macSubtitle = macPrimaryIsUniversal
     ? "Universal installer (.dmg) for Apple Silicon & Intel. Requires macOS 12 or newer."
     : macPrimaryIsIntelOnly
-      ? "Intel installer (.dmg). Requires macOS 12 or newer."
-      : release.macosApple && !macSecondaryAsset
-        ? "Apple Silicon installer (.dmg). Requires macOS 12 or newer."
-        : "Apple Silicon & Intel installers (.dmg). Requires macOS 12 or newer.";
+      ? "Native Intel installer (.dmg). Requires macOS 12 or newer."
+      : macPrimaryIsAppleOnly
+        ? "Native Apple Silicon installer (.dmg). Requires macOS 12 or newer."
+        : "Separate native .dmg installers for Apple Silicon and Intel Macs. Requires macOS 12 or newer.";
 
-  const macPrimaryLabel = !macIsDirect
-    ? "Download for macOS"
-    : macPrimaryIsUniversal
-      ? "Download for macOS"
+  const appleSiliconOption = {
+    id: "macos-apple" as const,
+    title: "Apple Silicon",
+    subtitle: "M1, M2, M3, M4 Macs",
+    asset: release.macosApple,
+    href: release.macosApple?.url ?? release.releasePageUrl,
+    isDirect: Boolean(release.macosApple?.url),
+    sizeLabel: release.macosApple?.sizeLabel || ".dmg",
+    activeDownload: {
+      target: "macos-apple",
+      label: "macOS · Apple Silicon (M1–M4)",
+      os: "macos",
+      asset: release.macosApple ?? {
+        url: release.releasePageUrl,
+        fileName: "Paperpuff_*_aarch64.dmg",
+        sizeLabel: "",
+      },
+      isDirect: Boolean(release.macosApple?.url),
+    } satisfies ActiveDownload,
+  };
+
+  const intelMacOption = {
+    id: "macos-intel" as const,
+    title: "Intel Mac",
+    subtitle: "Intel-based Macs (x64)",
+    asset: release.macosIntel,
+    href: release.macosIntel?.url ?? release.releasePageUrl,
+    isDirect: Boolean(release.macosIntel?.url),
+    sizeLabel: release.macosIntel?.sizeLabel || ".dmg",
+    activeDownload: {
+      target: "macos-intel",
+      label: "macOS · Intel (x64)",
+      os: "macos",
+      asset: release.macosIntel ?? {
+        url: release.releasePageUrl,
+        fileName: "Paperpuff_*_x64.dmg",
+        sizeLabel: "",
+      },
+      isDirect: Boolean(release.macosIntel?.url),
+    } satisfies ActiveDownload,
+  };
+
+  const orderedMacOptions = preferIntelFirst
+    ? [intelMacOption, appleSiliconOption]
+    : [appleSiliconOption, intelMacOption];
+
+  const singleMacAsset = macPrimaryIsIntelOnly
+    ? release.macosIntel
+    : release.macosApple;
+  const singleMacHref = singleMacAsset?.url ?? release.releasePageUrl;
+  const singleMacDownload: ActiveDownload = {
+    target: macPrimaryIsUniversal
+      ? "macos-universal"
       : macPrimaryIsIntelOnly
-        ? "Download for Intel"
-        : "Download for Apple Silicon";
+        ? "macos-intel"
+        : "macos-apple",
+    label: macPrimaryIsUniversal
+      ? "macOS · Universal"
+      : macPrimaryIsIntelOnly
+        ? "macOS · Intel (x64)"
+        : "macOS · Apple Silicon (M1–M4)",
+    os: "macos",
+    asset: singleMacAsset ?? {
+      url: release.releasePageUrl,
+      fileName: macPrimaryIsIntelOnly
+        ? "Paperpuff_*_x64.dmg"
+        : "Paperpuff_*_aarch64.dmg",
+      sizeLabel: "",
+    },
+    isDirect: Boolean(singleMacAsset?.url),
+  };
 
   const winHref = release.windows?.url ?? release.releasePageUrl;
   const winIsDirect = Boolean(release.windows?.url);
+  const winDownload: ActiveDownload = {
+    target: "windows-exe",
+    label: "Windows · 64-bit",
+    os: "windows",
+    asset: release.windows ?? {
+      url: release.releasePageUrl,
+      fileName: "Paperpuff_*_x64-setup.exe",
+      sizeLabel: "",
+    },
+    isDirect: winIsDirect,
+  };
+
+  const winMsiDownload: ActiveDownload | null = release.windowsMsi
+    ? {
+        target: "windows-msi",
+        label: "Windows · 64-bit (MSI)",
+        os: "windows",
+        asset: release.windowsMsi,
+        isDirect: true,
+      }
+    : null;
 
   return (
     <section className="download-section" id="download">
@@ -85,8 +200,12 @@ export function DownloadSection() {
               <span className="os-badge os-mac">
                 <AppleIcon />
               </span>
-              {visitorOs === "macos" && (
-                <span className="recommended-pill">Recommended for your Mac</span>
+              {visitorOs === "macos" ? (
+                <span className="recommended-pill">
+                  Recommended for your Mac
+                </span>
+              ) : (
+                <span className="arch-count-pill">Apple Silicon &amp; Intel</span>
               )}
             </div>
 
@@ -94,32 +213,79 @@ export function DownloadSection() {
             <p className="download-sub">{macSubtitle}</p>
 
             <div className="download-actions">
-              <a
-                className="button button-primary download-btn"
-                href={macPrimaryHref}
-                {...(macIsDirect && macPrimaryAsset
-                  ? { download: macPrimaryAsset.fileName }
-                  : { target: "_blank", rel: "noopener noreferrer" })}
-              >
-                <span>
-                  {macPrimaryLabel}
-                  {macPrimaryAsset?.sizeLabel
-                    ? ` (${macPrimaryAsset.sizeLabel})`
-                    : ""}
-                </span>
-              </a>
-
-              {macSecondaryAsset && (
+              {showDualMacButtons ? (
+                orderedMacOptions.map((option, idx) => (
+                  <a
+                    key={option.id}
+                    id={`download-${option.id}`}
+                    className={`download-option-btn ${
+                      idx === 0
+                        ? "download-option-primary"
+                        : "download-option-secondary"
+                    }`}
+                    href={option.href}
+                    onClick={() => notifyDownloadStarted(option.activeDownload)}
+                    {...(option.isDirect && option.asset
+                      ? { download: option.asset.fileName }
+                      : { target: "_blank", rel: "noopener noreferrer" })}
+                  >
+                    <span className="download-option-copy">
+                      <span className="download-option-title">
+                        {option.title}
+                      </span>
+                      <span className="download-option-desc">
+                        {option.subtitle}
+                      </span>
+                    </span>
+                    <span className="download-option-meta">
+                      <span className="download-option-size">
+                        {option.sizeLabel}
+                      </span>
+                      <DownloadArrowIcon />
+                    </span>
+                  </a>
+                ))
+              ) : (
                 <a
-                  className="download-alt-link"
-                  href={macSecondaryAsset.url}
-                  download={macSecondaryAsset.fileName}
+                  id="download-macos"
+                  className="download-option-btn download-option-primary"
+                  href={singleMacHref}
+                  onClick={() => notifyDownloadStarted(singleMacDownload)}
+                  {...(singleMacAsset
+                    ? { download: singleMacAsset.fileName }
+                    : { target: "_blank", rel: "noopener noreferrer" })}
                 >
-                  Download for Intel
-                  {macSecondaryAsset.sizeLabel
-                    ? ` (${macSecondaryAsset.sizeLabel})`
-                    : ""}
+                  <span className="download-option-copy">
+                    <span className="download-option-title">
+                      {macPrimaryIsUniversal
+                        ? "Download for macOS"
+                        : macPrimaryIsIntelOnly
+                          ? "Intel Mac"
+                          : "Apple Silicon"}
+                    </span>
+                    <span className="download-option-desc">
+                      {macPrimaryIsUniversal
+                        ? "Apple Silicon & Intel (.dmg)"
+                        : macPrimaryIsIntelOnly
+                          ? "Intel-based Macs (x64)"
+                          : "M1, M2, M3, M4 Macs"}
+                    </span>
+                  </span>
+                  <span className="download-option-meta">
+                    <span className="download-option-size">
+                      {singleMacAsset?.sizeLabel || ".dmg"}
+                    </span>
+                    <DownloadArrowIcon />
+                  </span>
                 </a>
+              )}
+
+              {showDualMacButtons && (
+                <p className="download-arch-hint">
+                  <strong>Not sure which Mac?</strong> Open{" "}
+                  <span>Apple menu → About This Mac</span>: <em>Chip</em> =
+                  Apple Silicon, <em>Processor</em> = Intel.
+                </p>
               )}
             </div>
 
@@ -136,8 +302,12 @@ export function DownloadSection() {
               <span className="os-badge os-win">
                 <WindowsIcon />
               </span>
-              {visitorOs === "windows" && (
-                <span className="recommended-pill">Recommended for your PC</span>
+              {visitorOs === "windows" ? (
+                <span className="recommended-pill">
+                  Recommended for your PC
+                </span>
+              ) : (
+                <span className="arch-count-pill">Windows 10 &amp; 11</span>
               )}
             </div>
 
@@ -149,19 +319,42 @@ export function DownloadSection() {
 
             <div className="download-actions">
               <a
-                className="button download-btn download-btn-win"
+                id="download-windows-exe"
+                className="download-option-btn download-option-win"
                 href={winHref}
-                {...(winIsDirect
-                  ? { download: release.windows?.fileName }
+                onClick={() => notifyDownloadStarted(winDownload)}
+                {...(winIsDirect && release.windows
+                  ? { download: release.windows.fileName }
                   : { target: "_blank", rel: "noopener noreferrer" })}
               >
-                <span>
-                  Download for Windows
-                  {release.windows?.sizeLabel
-                    ? ` (${release.windows.sizeLabel})`
-                    : ""}
+                <span className="download-option-copy">
+                  <span className="download-option-title">Windows 64-bit</span>
+                  <span className="download-option-desc">
+                    Standard installer (.exe)
+                  </span>
+                </span>
+                <span className="download-option-meta">
+                  <span className="download-option-size">
+                    {release.windows?.sizeLabel || ".exe"}
+                  </span>
+                  <DownloadArrowIcon />
                 </span>
               </a>
+
+              {winMsiDownload && (
+                <a
+                  id="download-windows-msi"
+                  className="download-alt-link"
+                  href={winMsiDownload.asset.url}
+                  download={winMsiDownload.asset.fileName}
+                  onClick={() => notifyDownloadStarted(winMsiDownload)}
+                >
+                  Prefer MSI package? Download .msi
+                  {winMsiDownload.asset.sizeLabel
+                    ? ` (${winMsiDownload.asset.sizeLabel})`
+                    : ""}
+                </a>
+              )}
             </div>
 
             <p className="download-footnote">

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PaperPuffBrandMark } from "@/components/BrandMark";
 import { BuyMeACoffeeButton } from "@/components/BuyMeACoffeeButton";
 import { ConnectAiSection } from "@/components/ConnectAiSection";
+import { DownloadProvider } from "@/components/DownloadProvider";
 import { DownloadSection } from "@/components/DownloadSection";
 import { HeroAppShowcase } from "@/components/HeroAppShowcase";
 import { HeroDownloadCta } from "@/components/HeroDownloadCta";
@@ -21,7 +22,7 @@ const AI_PROVIDERS = [
 
 export default function HomePage() {
   return (
-    <>
+    <DownloadProvider>
       <Navbar />
 
       <main id="main">
@@ -440,6 +441,6 @@ export default function HomePage() {
           </nav>
         </div>
       </footer>
-    </>
+    </DownloadProvider>
   );
 }
