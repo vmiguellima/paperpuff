@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "CV Templates & AI Template Studio | PaperPuff",
     description:
-      "Pick Classic Editorial or Modern Executive, customize every design token visually, or describe a style for AI — with WCAG contrast checks and exact PDF parity.",
+      "Pick Classic Editorial or Modern Executive, customize every design token visually, or describe a style for AI - with WCAG contrast checks and exact PDF parity.",
     url: `${siteConfig.siteUrl}/templates`,
     siteName: siteConfig.name,
     type: "website",
@@ -39,7 +39,7 @@ const CAPABILITIES = [
   {
     icon: "▤",
     title: "Exact 1:1 vector PDF parity",
-    body: "Both the live React preview and the native Rust printpdf engine consume the exact same declarative style tokens — with ISO 32000 TrueType EM font metrics, orphan protection, and continuous multi-page sidebar chrome.",
+    body: "Both the live React preview and the native Rust printpdf engine consume the exact same declarative style tokens - with ISO 32000 TrueType EM font metrics, orphan protection, and continuous multi-page sidebar chrome.",
   },
   {
     icon: "⌂",
@@ -52,12 +52,12 @@ const SECURITY_GUARDS = [
   {
     icon: "⌑",
     title: "Zero HTML, CSS, or script injection",
-    body: "Custom and AI-generated templates use a strictly typed, closed JSON token schema mapped only to validated #RRGGBB CSS custom properties and clamped numbers — never raw HTML, dynamic <style> tags, or external URLs.",
+    body: "Custom and AI-generated templates use a strictly typed, closed JSON token schema mapped only to validated #RRGGBB CSS custom properties and clamped numbers - never raw HTML, dynamic <style> tags, or external URLs.",
   },
   {
     icon: "✓",
     title: "Automatic WCAG 2.1 AA contrast checks",
-    body: "Every palette is validated in Rust for >= 4.5:1 body and heading contrast on white and tinted surfaces, light printable sidebars, and readable banner text — surfacing any automatic adjustments transparently.",
+    body: "Every palette is validated in Rust for >= 4.5:1 body and heading contrast on white and tinted surfaces, light printable sidebars, and readable banner text - surfacing any automatic adjustments transparently.",
   },
   {
     icon: "⌂",
@@ -95,7 +95,7 @@ export default function TemplatesPage() {
               Start with ATS-clean <strong>Classic Editorial</strong> or the new
               two-column <strong>Modern Executive</strong>, customize every
               layout token visually, or describe a style in plain English and
-              let AI design a print-safe template — with exact vector PDF parity
+              let AI design a print-safe template - with exact vector PDF parity
               and zero code injection.
             </p>
 
@@ -118,7 +118,7 @@ export default function TemplatesPage() {
               <h2>Test the Template Studio right here.</h2>
               <p>
                 Switch presets, tweak layout structure, colors, typography, and
-                section order, or test a style prompt — mirroring PaperPuff&apos;s
+                section order, or test a style prompt - mirroring PaperPuff&apos;s
                 declarative desktop engine.
               </p>
             </div>

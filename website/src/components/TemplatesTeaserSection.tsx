@@ -73,7 +73,7 @@ export function TemplatesTeaserSection() {
                 <span className="teaser-badge is-ai">✦ AI Styled</span>
               </div>
               <p>
-                Describe any mood or tweak every visual token live — zero raw
+                Describe any mood or tweak every visual token live - zero raw
                 HTML/CSS, WCAG AA contrast checked.
               </p>
               <div className="teaser-chip-row" role="group" aria-label="Try AI style presets">
