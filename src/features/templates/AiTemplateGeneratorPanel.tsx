@@ -151,7 +151,7 @@ export function AiTemplateGeneratorPanel({
         />
         <span className="field-hint">
           {prompt.length}/1000 characters · Try mentioning structure, accent color, font mood,
-          density, or section order.
+          paragraph alignment, density, or section order.
         </span>
       </div>
 

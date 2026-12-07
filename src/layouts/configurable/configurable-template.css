@@ -257,9 +257,23 @@
 }
 
 /* Body Entries */
+.ct-summary-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--ct-density, 1));
+}
+
 .ct-summary {
   color: var(--ct-ink-body, #1f2937);
   margin: 0;
+  text-align: var(--ct-paragraph-align, left);
+}
+
+.ct-summary.ct-align-justify,
+.ct-languages-inline.ct-align-justify {
+  text-align: justify;
+  text-align-last: left;
+  hyphens: none;
 }
 
 .ct-entry {
@@ -312,6 +326,7 @@
   position: relative;
   padding-left: 14px;
   color: var(--ct-ink-body, #1f2937);
+  text-align: var(--ct-paragraph-align, left);
 }
 
 .ct-bullets li::before {
@@ -320,6 +335,33 @@
   top: 0;
   color: var(--ct-accent, #0f2942);
   font-weight: 700;
+}
+
+.ct-bullets.ct-align-justify li {
+  text-align: justify;
+  text-align-last: left;
+  hyphens: none;
+}
+
+.ct-bullets.ct-align-center li {
+  padding-left: 0;
+  text-align: center;
+}
+
+.ct-bullets.ct-align-center li::before {
+  position: static;
+  margin-right: 6px;
+}
+
+.ct-bullets.ct-align-right li {
+  padding-left: 0;
+  padding-right: 14px;
+  text-align: right;
+}
+
+.ct-bullets.ct-align-right li::before {
+  left: auto;
+  right: 2px;
 }
 
 .ct-bullets.ct-bullet-disc li::before {
@@ -389,6 +431,7 @@
 .ct-languages-inline {
   margin: 0;
   color: var(--ct-ink-body, #1f2937);
+  text-align: var(--ct-paragraph-align, left);
 }
 
 .ct-languages-stacked {

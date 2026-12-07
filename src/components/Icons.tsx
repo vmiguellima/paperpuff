@@ -229,3 +229,47 @@ export function IconArrowDown({ size = 13 }: IconProps) {
     </svg>
   );
 }
+
+export function IconAlignLeft({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="10" x2="15" y2="10" />
+      <line x1="3" y1="14" x2="19" y2="14" />
+      <line x1="3" y1="18" x2="13" y2="18" />
+    </svg>
+  );
+}
+
+export function IconAlignCenter({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="6" y1="10" x2="18" y2="10" />
+      <line x1="4" y1="14" x2="20" y2="14" />
+      <line x1="7" y1="18" x2="17" y2="18" />
+    </svg>
+  );
+}
+
+export function IconAlignRight({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="9" y1="10" x2="21" y2="10" />
+      <line x1="5" y1="14" x2="21" y2="14" />
+      <line x1="11" y1="18" x2="21" y2="18" />
+    </svg>
+  );
+}
+
+export function IconAlignJustify({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+      <line x1="3" y1="14" x2="21" y2="14" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
+}

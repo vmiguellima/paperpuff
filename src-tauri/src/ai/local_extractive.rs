@@ -11,7 +11,8 @@ use crate::domain::job::{JobPosting, JobSkillPriority, JobSkillRequirement};
 use crate::domain::settings::ProviderMetadata;
 use crate::domain::template::{
     classic_editorial_style, BulletMarkerStyle, CvSectionKey, DensityPreset, FontFamilyChoice,
-    HeaderStyle, SectionHeadingStyle, SidebarPosition, SkillsDisplayStyle, TemplateStructure,
+    HeaderStyle, ParagraphAlignment, SectionHeadingStyle, SidebarPosition, SkillsDisplayStyle,
+    TemplateStructure,
 };
 use crate::error::AppResult;
 use crate::parser::offline_profile::parse_profile_offline;
@@ -345,7 +346,7 @@ fn synthesize_template_offline(input: &TemplateGenerationInput) -> RawGeneratedT
         style.header_style = HeaderStyle::LeftAligned;
     }
 
-    // 3. Typography pairing
+    // 3. Typography pairing & paragraph alignment
     if lower.contains("editorial") || lower.contains("magazine") || lower.contains("executive") {
         style.typography.font_family = FontFamilyChoice::Editorial;
     } else if lower.contains("serif")
@@ -361,6 +362,32 @@ fn synthesize_template_offline(input: &TemplateGenerationInput) -> RawGeneratedT
         || lower.contains("modern")
     {
         style.typography.font_family = FontFamilyChoice::Sans;
+    }
+
+    if lower.contains("justify") || lower.contains("justified") {
+        style.typography.paragraph_alignment = ParagraphAlignment::Justify;
+    } else if lower.contains("right-aligned paragraph")
+        || lower.contains("right aligned paragraph")
+        || lower.contains("right-aligned text")
+        || lower.contains("right aligned text")
+        || lower.contains("align right")
+        || lower.contains("text right")
+    {
+        style.typography.paragraph_alignment = ParagraphAlignment::Right;
+    } else if lower.contains("centered paragraph")
+        || lower.contains("center paragraph")
+        || lower.contains("center-aligned paragraph")
+        || lower.contains("center aligned paragraph")
+        || lower.contains("centered text")
+        || lower.contains("align center")
+    {
+        style.typography.paragraph_alignment = ParagraphAlignment::Center;
+    } else if lower.contains("left-aligned paragraph")
+        || lower.contains("left aligned paragraph")
+        || lower.contains("ragged right")
+        || lower.contains("align left")
+    {
+        style.typography.paragraph_alignment = ParagraphAlignment::Left;
     }
 
     // 4. Section heading treatment

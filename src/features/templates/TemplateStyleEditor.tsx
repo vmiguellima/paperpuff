@@ -8,6 +8,7 @@ import {
   CURATED_PALETTES,
   normalizeSectionOrder,
   resolveSafeBannerText,
+  sanitizeParagraphAlignment,
 } from "../../layouts/templateStyleTokens";
 import type {
   BulletMarkerStyle,
@@ -16,12 +17,14 @@ import type {
   DensityPreset,
   FontFamilyChoice,
   HeaderStyle,
+  ParagraphAlignment,
   SectionHeadingStyle,
   SidebarPosition,
   SkillsDisplayStyle,
   TemplatePalette,
   TemplateStructure,
 } from "../../types/domain";
+import { ParagraphAlignmentPicker } from "./ParagraphAlignmentPicker";
 
 interface TemplateStyleEditorProps {
   name: string;
@@ -352,6 +355,20 @@ export function TemplateStyleEditor({
             />
           </div>
         </div>
+
+        <ParagraphAlignmentPicker
+          id="tpl-paragraph-alignment"
+          value={sanitizeParagraphAlignment(style.typography.paragraphAlignment)}
+          onChange={(paragraphAlignment: ParagraphAlignment) =>
+            onStyleChange({
+              ...style,
+              typography: {
+                ...style.typography,
+                paragraphAlignment,
+              },
+            })
+          }
+        />
 
         <div className="form-grid-2">
           <div className="field">
