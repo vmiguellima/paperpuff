@@ -8,6 +8,7 @@ import { HeroAppShowcase } from "@/components/HeroAppShowcase";
 import { HeroDownloadCta } from "@/components/HeroDownloadCta";
 import { Navbar } from "@/components/Navbar";
 import { ProductShowcase } from "@/components/ProductShowcase";
+import { SkillCheckInSection } from "@/components/SkillCheckInSection";
 import { TemplatesTeaserSection } from "@/components/TemplatesTeaserSection";
 import { siteConfig } from "@/config/site";
 
@@ -76,6 +77,8 @@ export default function HomePage() {
           <div className="wrap ticker-inner">
             <span>Sign in with ChatGPT</span>
             <b aria-hidden="true">✳</b>
+            <span>Guided Skill Check-In</span>
+            <b aria-hidden="true">✳</b>
             <span>Classic &amp; Modern Executive layouts</span>
             <b aria-hidden="true">✳</b>
             <span>Custom &amp; AI Template Studio</span>
@@ -88,6 +91,9 @@ export default function HomePage() {
 
         {/* Real Product Screenshots Showcase */}
         <ProductShowcase />
+
+        {/* Interactive Guided Skill Check-In Showcase */}
+        <SkillCheckInSection />
 
         {/* Short CV Templates & AI Studio Teaser */}
         <TemplatesTeaserSection />
@@ -187,11 +193,10 @@ export default function HomePage() {
 
               <article className="step">
                 <span className="step-num">2</span>
-                <h3>Connect &amp; pick a job</h3>
+                <h3>Scan, check in &amp; tailor</h3>
                 <p>
-                  Sign in with ChatGPT (or pick any API key / offline matcher),
-                  paste a vacancy URL, and generate a tailored CV grounded in
-                  your profile.
+                  Paste a vacancy URL, confirm any forgotten skills in a quick
+                  check-in, and generate a tailored CV grounded in your profile.
                 </p>
               </article>
 
