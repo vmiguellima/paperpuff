@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { siteConfig } from "@/config/site";
 
 export type VisitorOs = "macos" | "windows" | "other";
+export type MacArchitecture = "apple" | "intel" | "unknown";
 
 export interface ReleaseAssetInfo {
   url: string;
@@ -16,6 +17,7 @@ export interface LatestReleaseInfo {
   macosApple: ReleaseAssetInfo | null;
   macosIntel: ReleaseAssetInfo | null;
   windows: ReleaseAssetInfo | null;
+  windowsMsi: ReleaseAssetInfo | null;
   releasePageUrl: string;
   loading: boolean;
 }
@@ -32,6 +34,12 @@ interface GithubReleaseResponse {
   assets?: GithubAsset[];
 }
 
+interface NavigatorUAData {
+  getHighEntropyValues?: (
+    hints: string[]
+  ) => Promise<{ architecture?: string }>;
+}
+
 function formatSize(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
   const mb = bytes / (1024 * 1024);
@@ -42,6 +50,7 @@ function pickAssets(assets: GithubAsset[]): {
   macosApple: ReleaseAssetInfo | null;
   macosIntel: ReleaseAssetInfo | null;
   windows: ReleaseAssetInfo | null;
+  windowsMsi: ReleaseAssetInfo | null;
 } {
   const toInfo = (a: GithubAsset): ReleaseAssetInfo => ({
     url: a.browser_download_url,
@@ -57,16 +66,20 @@ function pickAssets(assets: GithubAsset[]): {
     dmgAssets.find((a) => a !== macosIntelAsset) ??
     null;
 
-  const winAsset =
+  const winExeAsset =
     assets.find((a) => /x64-setup\.exe$/i.test(a.name)) ??
     assets.find((a) => /\.exe$/i.test(a.name)) ??
-    assets.find((a) => /\.msi$/i.test(a.name)) ??
     null;
+  const winMsiAsset =
+    assets.find((a) => /\.msi$/i.test(a.name)) ?? null;
+  const winAsset = winExeAsset ?? winMsiAsset;
 
   return {
     macosApple: macosAppleAsset ? toInfo(macosAppleAsset) : null,
     macosIntel: macosIntelAsset ? toInfo(macosIntelAsset) : null,
     windows: winAsset ? toInfo(winAsset) : null,
+    windowsMsi:
+      winMsiAsset && winMsiAsset !== winAsset ? toInfo(winMsiAsset) : null,
   };
 }
 
@@ -86,6 +99,51 @@ export function useVisitorOs(): VisitorOs {
   }, []);
 
   return os;
+}
+
+/**
+ * Best-effort macOS CPU architecture detection via User-Agent Client Hints
+ * (available in Chromium browsers). Falls back to "unknown" in Safari/Firefox
+ * because navigator.userAgent reports Intel on Apple Silicon Macs too.
+ */
+export function useMacArchitecture(visitorOs: VisitorOs): MacArchitecture {
+  const [arch, setArch] = useState<MacArchitecture>("unknown");
+
+  useEffect(() => {
+    if (visitorOs !== "macos") {
+      setArch("unknown");
+      return;
+    }
+
+    let cancelled = false;
+    const uaData = (navigator as Navigator & { userAgentData?: NavigatorUAData })
+      .userAgentData;
+
+    if (!uaData?.getHighEntropyValues) {
+      return;
+    }
+
+    uaData
+      .getHighEntropyValues(["architecture"])
+      .then((values) => {
+        if (cancelled) return;
+        const detected = (values.architecture || "").toLowerCase();
+        if (detected.includes("arm")) {
+          setArch("apple");
+        } else if (detected.includes("x86")) {
+          setArch("intel");
+        }
+      })
+      .catch(() => {
+        // Ignore browsers that reject high-entropy hints
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [visitorOs]);
+
+  return arch;
 }
 
 /**
@@ -116,6 +174,7 @@ export function useLatestRelease(): LatestReleaseInfo {
           sizeLabel: "",
         }
       : null,
+    windowsMsi: null,
     releasePageUrl: siteConfig.releasesUrl,
     loading: true,
   }));
@@ -142,6 +201,7 @@ export function useLatestRelease(): LatestReleaseInfo {
           macosApple: prev.macosApple ?? picked.macosApple,
           macosIntel: prev.macosIntel ?? picked.macosIntel,
           windows: prev.windows ?? picked.windows,
+          windowsMsi: prev.windowsMsi ?? picked.windowsMsi,
           releasePageUrl: data.html_url ?? prev.releasePageUrl,
           loading: false,
         }));
