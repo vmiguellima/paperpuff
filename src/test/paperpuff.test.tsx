@@ -600,3 +600,274 @@ describe("Modern Executive Layout, Declarative Custom Templates & AI Template St
     generateSpy.mockRestore();
   });
 });
+
+import { TailorModal } from "../features/tailor/TailorModal";
+import {
+  analyzeJobSkills,
+  highlightSkillInQuote,
+  mergeConfirmedSkillsIntoProfile,
+} from "../features/tailor/skillCheckIn";
+import type { JobPosting } from "../types/domain";
+
+describe("Guided Skill Check-In (Missing Vacancy Skills)", () => {
+  const baseProfile: UserProfile = {
+    ...createEmptyProfile(),
+    experiences: [
+      {
+        id: "exp-1",
+        role: "Full-Stack Engineer",
+        company: "Acme",
+        location: "Remote",
+        startDate: "2023-01",
+        endDate: null,
+        current: true,
+        summary: "Built web apps.",
+        highlights: ["Shipped APIs."],
+        technologies: ["TypeScript", "GraphQL"],
+      },
+    ],
+    skills: [
+      { id: "sk-1", name: "TypeScript", category: "Languages", proficiency: null },
+      { id: "sk-2", name: "Postgres", category: "Tools & Infrastructure", proficiency: null },
+    ],
+  };
+
+  const sampleJob: JobPosting = {
+    url: "https://linear.app/careers/fullstack",
+    title: "Senior Full-Stack Engineer",
+    company: "Linear",
+    location: "Remote",
+    employmentType: "Full-time",
+    description: "Build fast software tools.",
+    requirements: [
+      "Experience with TypeScript, PostgreSQL, and GraphQL APIs.",
+      "Production Kubernetes experience.",
+    ],
+    responsibilities: ["Ship product features."],
+    requiredSkills: [
+      {
+        name: "TypeScript",
+        category: "Languages",
+        priority: "core",
+        context: "Experience with TypeScript, PostgreSQL, and GraphQL APIs.",
+      },
+      {
+        name: "PostgreSQL",
+        category: "Tools & Infrastructure",
+        priority: "core",
+        context: "Experience with TypeScript, PostgreSQL, and GraphQL APIs.",
+      },
+      {
+        name: "Redis",
+        category: "Tools & Infrastructure",
+        priority: "preferred",
+        context: "Redis caching is a plus.",
+      },
+      {
+        name: "Kubernetes",
+        category: "Tools & Infrastructure",
+        priority: "core",
+        context: "Production Kubernetes experience.",
+      },
+      {
+        name: "GraphQL",
+        category: "Frameworks & Libraries",
+        priority: "core",
+        context: "Experience with TypeScript, PostgreSQL, and GraphQL APIs.",
+      },
+    ],
+    fetchedAt: "2026-12-07T00:00:00Z",
+  };
+
+  it("matches equivalent aliases, flags skills found in work history, and orders core before preferred", () => {
+    const analysis = analyzeJobSkills(sampleJob, baseProfile);
+
+    // TypeScript and PostgreSQL (via Postgres alias) are already matched
+    expect(analysis.matchedSkills.map((s) => s.name)).toEqual([
+      "TypeScript",
+      "PostgreSQL",
+    ]);
+
+    // Missing skills: core first (GraphQL boosted because it's in experience technologies), then Kubernetes, then Redis (preferred)
+    expect(analysis.missingSkills.map((m) => m.skill.name)).toEqual([
+      "GraphQL",
+      "Kubernetes",
+      "Redis",
+    ]);
+    expect(analysis.missingSkills[0].mentionedInExperience).toBe(true);
+    expect(analysis.missingSkills[1].mentionedInExperience).toBe(false);
+
+    // Highlight helper safely splits target quote
+    const segments = highlightSkillInQuote(
+      "Build fast GraphQL APIs for sync.",
+      "GraphQL"
+    );
+    expect(segments).toEqual([
+      { text: "Build fast ", highlight: false },
+      { text: "GraphQL", highlight: true },
+      { text: " APIs for sync.", highlight: false },
+    ]);
+
+    // Merging confirmed skills deduplicates against profile aliases
+    const { nextProfile, addedSkills } = mergeConfirmedSkillsIntoProfile(baseProfile, [
+      { name: "PostgreSQL", category: "Tools & Infrastructure", proficiency: null },
+      { name: "GraphQL", category: "Frameworks & Libraries", proficiency: "Proficient" },
+    ]);
+    expect(addedSkills).toHaveLength(1);
+    expect(addedSkills[0]).toMatchObject({
+      name: "GraphQL",
+      category: "Frameworks & Libraries",
+      proficiency: "Proficient",
+    });
+    expect(nextProfile.skills).toHaveLength(3);
+  });
+
+  it("prompts for missing skills in TailorModal, supports Y/N shortcuts, and saves confirmed skills to Profile", async () => {
+    const { api } = await import("../services/api");
+    const extractSpy = vi
+      .spyOn(api, "extractJobDetails")
+      .mockResolvedValue(sampleJob);
+
+    const onSaveProfile = vi.fn().mockResolvedValue(undefined);
+    const offlineProvider: ProviderMetadata = {
+      id: "local-extractive",
+      name: "Built-in Offline Matcher",
+      description: "Runs locally",
+      defaultModel: "extractive-v1",
+      suggestedModels: ["extractive-v1"],
+      requiresApiKey: false,
+      supportsCustomBaseUrl: false,
+      defaultBaseUrl: null,
+      isOffline: true,
+      oauth: null,
+    };
+
+    render(
+      <TailorModal
+        open={true}
+        profile={baseProfile}
+        activeProviderId="local-extractive"
+        defaultLayoutId={DEFAULT_LAYOUT_ID}
+        providers={[offlineProvider]}
+        providerConfigs={{}}
+        keyStatuses={[]}
+        oauthStatuses={[]}
+        profileReady={true}
+        onClose={vi.fn()}
+        onSaveProfile={onSaveProfile}
+        onGoToProfile={vi.fn()}
+        onGoToSettings={vi.fn()}
+        onOpenOAuthManageUsage={vi.fn().mockResolvedValue(undefined)}
+        onCreated={vi.fn()}
+      />
+    );
+
+    // Paste job description text and submit Step 1
+    fireEvent.click(
+      screen.getByRole("button", { name: /Paste job description/i })
+    );
+    fireEvent.change(screen.getByLabelText("Job description text"), {
+      target: {
+        value:
+          "Senior Full-Stack Engineer at Linear requiring TypeScript, GraphQL, Kubernetes, and Redis.",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    // Step 2: Quick Skill Check-In opens on GraphQL
+    await screen.findByText("Quick Skill Check-In");
+    expect(screen.getByText(/Skill 1 of 3/i)).toBeInTheDocument();
+    expect(screen.getByText("In your work history")).toBeInTheDocument();
+
+    // Confirm GraphQL via keyboard shortcut 'y'
+    fireEvent.keyDown(window, { key: "y" });
+    expect(screen.getByText(/Skill 2 of 3/i)).toBeInTheDocument();
+
+    // Skip Kubernetes via keyboard shortcut 'n'
+    fireEvent.keyDown(window, { key: "n" });
+    expect(screen.getByText(/Skill 3 of 3/i)).toBeInTheDocument();
+
+    // Skip Redis via button click -> reaches Summary state
+    fireEvent.click(screen.getByRole("button", { name: /Not really/i }));
+    await screen.findByText(/1 skill ready to save to your Profile/i);
+
+    // Save confirmed skills and continue to Review
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save 1 skill & Continue/i })
+    );
+
+    await screen.findByText("Review Vacancy & Tailor CV");
+    expect(onSaveProfile).toHaveBeenCalledTimes(1);
+    const savedProfileArg = onSaveProfile.mock.calls[0][0] as UserProfile;
+    expect(savedProfileArg.skills.some((s) => s.name === "GraphQL")).toBe(true);
+    expect(savedProfileArg.skills.some((s) => s.name === "Kubernetes")).toBe(false);
+    expect(screen.getByText(/Saved 1 skill to your Profile/i)).toBeInTheDocument();
+
+    extractSpy.mockRestore();
+  });
+
+  it("skips Skill Check-In automatically when all vacancy skills are already in the Profile", async () => {
+    const { api } = await import("../services/api");
+    const matchedOnlyJob: JobPosting = {
+      ...sampleJob,
+      requiredSkills: [
+        {
+          name: "TypeScript",
+          category: "Languages",
+          priority: "core",
+          context: "TypeScript required.",
+        },
+      ],
+    };
+    const extractSpy = vi
+      .spyOn(api, "extractJobDetails")
+      .mockResolvedValue(matchedOnlyJob);
+
+    const offlineProvider: ProviderMetadata = {
+      id: "local-extractive",
+      name: "Built-in Offline Matcher",
+      description: "Runs locally",
+      defaultModel: "extractive-v1",
+      suggestedModels: ["extractive-v1"],
+      requiresApiKey: false,
+      supportsCustomBaseUrl: false,
+      defaultBaseUrl: null,
+      isOffline: true,
+      oauth: null,
+    };
+
+    render(
+      <TailorModal
+        open={true}
+        profile={baseProfile}
+        activeProviderId="local-extractive"
+        defaultLayoutId={DEFAULT_LAYOUT_ID}
+        providers={[offlineProvider]}
+        providerConfigs={{}}
+        keyStatuses={[]}
+        oauthStatuses={[]}
+        profileReady={true}
+        onClose={vi.fn()}
+        onSaveProfile={vi.fn().mockResolvedValue(undefined)}
+        onGoToProfile={vi.fn()}
+        onGoToSettings={vi.fn()}
+        onOpenOAuthManageUsage={vi.fn().mockResolvedValue(undefined)}
+        onCreated={vi.fn()}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Paste job description/i })
+    );
+    fireEvent.change(screen.getByLabelText("Job description text"), {
+      target: { value: "Senior TypeScript Engineer role with great benefits." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await screen.findByText("Review Vacancy & Tailor CV");
+    expect(screen.queryByText("Quick Skill Check-In")).not.toBeInTheDocument();
+
+    extractSpy.mockRestore();
+  });
+});
+

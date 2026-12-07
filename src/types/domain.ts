@@ -75,6 +75,15 @@ export interface ScrapedJobPage {
   fetchedAt: string;
 }
 
+export type JobSkillPriority = "core" | "preferred";
+
+export interface JobSkillRequirement {
+  name: string;
+  category: string;
+  priority: JobSkillPriority;
+  context: string;
+}
+
 export interface JobPosting {
   url: string;
   title: string;
@@ -84,6 +93,7 @@ export interface JobPosting {
   description: string;
   requirements: string[];
   responsibilities: string[];
+  requiredSkills?: JobSkillRequirement[];
   fetchedAt: string;
 }
 
