@@ -1,5 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { IconExternalLink, ProviderBrandIcon } from "../../components/Icons";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  IconCheckCircle,
+  IconExternalLink,
+  IconShield,
+  ProviderBrandIcon,
+} from "../../components/Icons";
 import { Modal } from "../../components/Modal";
 import { Select } from "../../components/Select";
 import { api, formatApiError } from "../../services/api";
@@ -9,13 +14,26 @@ import {
   type ApiKeyStatus,
   type ApplicationRecord,
   type JobPosting,
+  type JobSkillRequirement,
   type OAuthAccountStatus,
   type ProviderConfig,
   type ProviderMetadata,
+  type UserProfile,
 } from "../../types/domain";
+import {
+  analyzeJobSkills,
+  mergeConfirmedSkillsIntoProfile,
+  SKILL_PROFICIENCY_NONE,
+} from "./skillCheckIn";
+import {
+  buildConfirmedSkillDrafts,
+  SkillCheckInStep,
+  type CheckInItemState,
+} from "./SkillCheckInStep";
 
 interface TailorModalProps {
   open: boolean;
+  profile: UserProfile;
   activeProviderId: string;
   defaultLayoutId: string;
   providers: ProviderMetadata[];
@@ -24,14 +42,18 @@ interface TailorModalProps {
   oauthStatuses: OAuthAccountStatus[];
   profileReady: boolean;
   onClose: () => void;
+  onSaveProfile: (next: UserProfile, customMessage?: string) => Promise<void>;
   onGoToProfile: () => void;
   onGoToSettings: () => void;
   onOpenOAuthManageUsage: (providerId: string) => Promise<void>;
   onCreated: (record: ApplicationRecord) => void;
 }
 
+type TailorStep = "input" | "checkin" | "review";
+
 export function TailorModal({
   open,
+  profile,
   activeProviderId,
   defaultLayoutId,
   providers,
@@ -40,18 +62,26 @@ export function TailorModal({
   oauthStatuses,
   profileReady,
   onClose,
+  onSaveProfile,
   onGoToProfile,
   onGoToSettings,
   onOpenOAuthManageUsage,
   onCreated,
 }: TailorModalProps) {
-  const [step, setStep] = useState<"input" | "review">("input");
+  const [step, setStep] = useState<TailorStep>("input");
   const [jobUrl, setJobUrl] = useState("");
   const [pageTitle, setPageTitle] = useState("");
   const [rawText, setRawText] = useState("");
   const [showManualText, setShowManualText] = useState(false);
   const [providerId, setProviderId] = useState(activeProviderId);
   const [jobDraft, setJobDraft] = useState<JobPosting | null>(null);
+
+  // Skill Check-In state
+  const [matchedJobSkills, setMatchedJobSkills] = useState<JobSkillRequirement[]>([]);
+  const [checkInItems, setCheckInItems] = useState<CheckInItemState[]>([]);
+  const [checkInIndex, setCheckInIndex] = useState(0);
+  const [checkInViewMode, setCheckInViewMode] = useState<"deck" | "summary">("deck");
+  const [savedSkillsInSession, setSavedSkillsInSession] = useState<string[]>([]);
 
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +128,12 @@ export function TailorModal({
     };
   });
 
+  const confirmedCount = useMemo(
+    () => checkInItems.filter((item) => item.decision === "yes").length,
+    [checkInItems]
+  );
+  const hasCheckInStep = checkInItems.length > 0;
+
   const resetAndClose = () => {
     setStep("input");
     setJobUrl("");
@@ -105,6 +141,11 @@ export function TailorModal({
     setRawText("");
     setShowManualText(false);
     setJobDraft(null);
+    setMatchedJobSkills([]);
+    setCheckInItems([]);
+    setCheckInIndex(0);
+    setCheckInViewMode("deck");
+    setSavedSkillsInSession([]);
     setError(null);
     setBusyLabel(null);
     onClose();
@@ -143,7 +184,27 @@ export function TailorModal({
         providerId
       );
       setJobDraft(extracted);
-      setStep("review");
+      setSavedSkillsInSession([]);
+
+      const gapAnalysis = analyzeJobSkills(extracted, profile);
+      setMatchedJobSkills(gapAnalysis.matchedSkills);
+
+      if (gapAnalysis.missingSkills.length > 0) {
+        setCheckInItems(
+          gapAnalysis.missingSkills.map((candidate) => ({
+            candidate,
+            decision: "pending",
+            category: candidate.skill.category,
+            proficiency: SKILL_PROFICIENCY_NONE,
+          }))
+        );
+        setCheckInIndex(0);
+        setCheckInViewMode("deck");
+        setStep("checkin");
+      } else {
+        setCheckInItems([]);
+        setStep("review");
+      }
     } catch (err) {
       const msg = formatApiError(err);
       setError(msg);
@@ -153,6 +214,80 @@ export function TailorModal({
     } finally {
       setBusyLabel(null);
     }
+  };
+
+  const handleUpdateCheckInItem = useCallback(
+    (id: string, patch: Partial<Omit<CheckInItemState, "candidate">>) => {
+      setCheckInItems((prev) =>
+        prev.map((item) => (item.candidate.id === id ? { ...item, ...patch } : item))
+      );
+    },
+    []
+  );
+
+  const handleCheckInDecide = useCallback(
+    (id: string, decision: "yes" | "no") => {
+      setCheckInItems((prev) => {
+        const next = prev.map((item) =>
+          item.candidate.id === id ? { ...item, decision } : item
+        );
+
+        const decidedIdx = next.findIndex((item) => item.candidate.id === id);
+        if (checkInViewMode === "deck") {
+          const nextAfter = next.findIndex(
+            (item, idx) => idx > decidedIdx && item.decision === "pending"
+          );
+          if (nextAfter !== -1) {
+            setCheckInIndex(nextAfter);
+          } else {
+            const anyPending = next.findIndex((item) => item.decision === "pending");
+            if (anyPending !== -1) {
+              setCheckInIndex(anyPending);
+            } else {
+              setCheckInViewMode("summary");
+            }
+          }
+        }
+        return next;
+      });
+    },
+    [checkInViewMode]
+  );
+
+  const handleContinueFromCheckIn = async () => {
+    setError(null);
+    const confirmedDrafts = buildConfirmedSkillDrafts(checkInItems);
+    const { nextProfile, addedSkills } = mergeConfirmedSkillsIntoProfile(
+      profile,
+      confirmedDrafts
+    );
+
+    if (addedSkills.length > 0) {
+      setBusyLabel(
+        `Saving ${addedSkills.length} ${addedSkills.length === 1 ? "skill" : "skills"} to Profile…`
+      );
+      try {
+        const toastMsg =
+          addedSkills.length === 1
+            ? `Added "${addedSkills[0].name}" to your Profile.`
+            : `Added ${addedSkills.length} skills to your Profile.`;
+        await onSaveProfile(nextProfile, toastMsg);
+        setSavedSkillsInSession((prev) => [
+          ...prev,
+          ...addedSkills
+            .map((s) => s.name)
+            .filter((name) => !prev.includes(name)),
+        ]);
+      } catch (err) {
+        setError(formatApiError(err));
+        setBusyLabel(null);
+        return;
+      } finally {
+        setBusyLabel(null);
+      }
+    }
+
+    setStep("review");
   };
 
   const handleTailor = async () => {
@@ -174,67 +309,190 @@ export function TailorModal({
     }
   };
 
+  const modalTitle =
+    step === "input"
+      ? "New Tailored Application"
+      : step === "checkin"
+        ? "Quick Skill Check-In"
+        : "Review Vacancy & Tailor CV";
+
+  const renderFooter = () => {
+    if (step === "input") {
+      return (
+        <>
+          <button
+            type="button"
+            className="btn"
+            onClick={resetAndClose}
+            disabled={Boolean(busyLabel)}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="tailor-step-1-form"
+            className="btn btn-primary"
+            disabled={Boolean(busyLabel) || !profileReady || needsKey}
+          >
+            {busyLabel ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                {busyLabel}
+              </>
+            ) : (
+              "Continue"
+            )}
+          </button>
+        </>
+      );
+    }
+
+    if (step === "checkin") {
+      return (
+        <div className="skill-checkin-footer-bar">
+          <span className="skill-checkin-footer-note">
+            <IconShield size={14} />
+            <span>Only skills you explicitly confirm are saved to your Profile.</span>
+          </span>
+          <div className="row-inline" style={{ gap: 8 }}>
+            {checkInViewMode === "deck" ? (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    if (checkInIndex > 0) {
+                      setCheckInIndex((idx) => idx - 1);
+                    } else {
+                      setStep("input");
+                    }
+                  }}
+                  disabled={Boolean(busyLabel)}
+                >
+                  {checkInIndex > 0 ? "← Previous" : "Back"}
+                </button>
+                {confirmedCount > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setCheckInViewMode("summary")}
+                    disabled={Boolean(busyLabel)}
+                  >
+                    Review {confirmedCount} confirmed →
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setStep("review")}
+                    disabled={Boolean(busyLabel)}
+                  >
+                    Skip check-in →
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setCheckInIndex(0);
+                    setCheckInViewMode("deck");
+                  }}
+                  disabled={Boolean(busyLabel)}
+                >
+                  Review skills
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleContinueFromCheckIn}
+                  disabled={Boolean(busyLabel)}
+                >
+                  {busyLabel ? (
+                    <>
+                      <span className="spinner" aria-hidden="true" />
+                      {busyLabel}
+                    </>
+                  ) : confirmedCount > 0 ? (
+                    `Save ${confirmedCount} ${confirmedCount === 1 ? "skill" : "skills"} & Continue →`
+                  ) : (
+                    "Continue to Review →"
+                  )}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            if (hasCheckInStep) {
+              setCheckInViewMode("summary");
+              setStep("checkin");
+            } else {
+              setStep("input");
+            }
+          }}
+          disabled={Boolean(busyLabel)}
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={handleTailor}
+          disabled={Boolean(busyLabel) || !jobDraft?.title.trim()}
+        >
+          {busyLabel ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              {busyLabel}
+            </>
+          ) : (
+            "Generate tailored CV"
+          )}
+        </button>
+      </>
+    );
+  };
+
   return (
     <Modal
       open={open}
-      title={step === "input" ? "New Tailored Application" : "Review Vacancy & Tailor CV"}
+      title={modalTitle}
+      size={step === "input" ? "default" : "lg"}
       onClose={resetAndClose}
-      footer={
-        step === "input" ? (
-          <>
-            <button
-              type="button"
-              className="btn"
-              onClick={resetAndClose}
-              disabled={Boolean(busyLabel)}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="tailor-step-1-form"
-              className="btn btn-primary"
-              disabled={Boolean(busyLabel) || !profileReady || needsKey}
-            >
-              {busyLabel ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  {busyLabel}
-                </>
-              ) : (
-                "Continue"
-              )}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setStep("input")}
-              disabled={Boolean(busyLabel)}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleTailor}
-              disabled={Boolean(busyLabel) || !jobDraft?.title.trim()}
-            >
-              {busyLabel ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  {busyLabel}
-                </>
-              ) : (
-                "Generate tailored CV"
-              )}
-            </button>
-          </>
-        )
-      }
+      footer={renderFooter()}
     >
+      {hasCheckInStep && step !== "input" && (
+        <div className="import-stepper" aria-label="Application tailoring steps">
+          <div className="import-step done">
+            <span className="import-step-num" aria-hidden="true">✓</span>
+            <span>Scan Vacancy</span>
+          </div>
+          <div className="import-step-line" aria-hidden="true" />
+          <div className={`import-step ${step === "checkin" ? "active" : "done"}`}>
+            <span className="import-step-num" aria-hidden="true">
+              {step === "review" ? "✓" : "2"}
+            </span>
+            <span>Skill Check-In</span>
+          </div>
+          <div className="import-step-line" aria-hidden="true" />
+          <div className={`import-step ${step === "review" ? "active" : ""}`}>
+            <span className="import-step-num" aria-hidden="true">3</span>
+            <span>Review &amp; Tailor</span>
+          </div>
+        </div>
+      )}
+
       {!profileReady && (
         <div className="notice notice-warning" role="alert">
           <strong>Your profile is still empty.</strong>
@@ -375,9 +633,36 @@ export function TailorModal({
             <strong>Strict factual grounding:</strong> Paperpuff never invents qualifications, employers, skills, or dates. Unmatched job requirements are flagged separately for your review.
           </div>
         </form>
+      ) : step === "checkin" && jobDraft ? (
+        <SkillCheckInStep
+          company={jobDraft.company}
+          matchedSkills={matchedJobSkills}
+          items={checkInItems}
+          activeIndex={checkInIndex}
+          viewMode={checkInViewMode}
+          onActiveIndexChange={setCheckInIndex}
+          onViewModeChange={setCheckInViewMode}
+          onUpdateItem={handleUpdateCheckInItem}
+          onDecide={handleCheckInDecide}
+        />
       ) : (
         jobDraft && (
           <div className="section-stack">
+            {savedSkillsInSession.length > 0 && (
+              <div className="notice notice-success">
+                <div className="row-inline" style={{ gap: 7 }}>
+                  <IconCheckCircle size={15} />
+                  <strong>
+                    Saved {savedSkillsInSession.length}{" "}
+                    {savedSkillsInSession.length === 1 ? "skill" : "skills"} to your Profile
+                  </strong>
+                </div>
+                <span>
+                  {savedSkillsInSession.join(", ")} — now verified in your Profile and ready to be grounded in this tailored CV.
+                </span>
+              </div>
+            )}
+
             <div className="form-grid-2">
               <div className="field">
                 <label htmlFor="review-job-title">Job title</label>

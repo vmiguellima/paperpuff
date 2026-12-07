@@ -437,6 +437,7 @@ export function App() {
 
       <TailorModal
         open={tailorModalOpen}
+        profile={profile}
         activeProviderId={settings.activeProviderId}
         defaultLayoutId={settings.defaultLayoutId}
         providers={providers}
@@ -445,6 +446,7 @@ export function App() {
         oauthStatuses={oauthStatuses}
         profileReady={profileReady}
         onClose={() => setTailorModalOpen(false)}
+        onSaveProfile={handleSaveProfile}
         onGoToProfile={() => setRoute("profile")}
         onGoToSettings={() => setRoute("settings")}
         onOpenOAuthManageUsage={handleOpenOAuthManageUsage}

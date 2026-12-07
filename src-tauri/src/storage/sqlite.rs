@@ -385,6 +385,7 @@ mod tests {
                 description: "Build compilers.".into(),
                 requirements: vec!["Rust".into()],
                 responsibilities: vec!["Design compiler passes".into()],
+                required_skills: vec![],
                 fetched_at: "2026-12-05T00:00:00Z".into(),
             },
             tailored_cv: CvDocument::default(),

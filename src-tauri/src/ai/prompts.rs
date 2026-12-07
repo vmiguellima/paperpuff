@@ -68,7 +68,8 @@ pub const JOB_EXTRACTION_SYSTEM_PROMPT: &str = r#"You extract structured job vac
 Rules:
 1. Extract only facts explicitly stated in the provided job text. Do not invent company names, salaries, or requirements.
 2. Return ONLY a single valid JSON object with no markdown or extra commentary.
-3. JSON schema:
+3. For `requiredSkills`, extract up to 12 distinct, concrete, CV-ready skills, tools, technologies, or domain methodologies explicitly asked for in the posting (e.g., "TypeScript", "Kubernetes", "GraphQL", "Figma", "SQL", "Agile"). Do NOT put long prose sentences or years-of-experience phrases in `requiredSkills` — keep those in `requirements`. Order core skills first, then preferred/nice-to-have skills.
+4. JSON schema:
 {
   "title": "Exact job title",
   "company": "Hiring organization name",
@@ -76,7 +77,15 @@ Rules:
   "employmentType": "Full-time, Part-time, Contract, etc. or empty string",
   "description": "Concise 2-4 sentence summary of the role based strictly on the posting",
   "requirements": ["Key qualification or skill required by the posting"],
-  "responsibilities": ["Core responsibility described in the posting"]
+  "responsibilities": ["Core responsibility described in the posting"],
+  "requiredSkills": [
+    {
+      "name": "Concise canonical skill name",
+      "category": "Languages | Frameworks & Libraries | Tools & Infrastructure | Design & Product | Domain & Methods | General",
+      "priority": "core | preferred",
+      "context": "Exact short sentence or bullet from the posting mentioning this skill"
+    }
+  ]
 }"#;
 
 pub const CV_TAILORING_SYSTEM_PROMPT: &str = r#"You are Paperpuff's factual CV tailoring engine.

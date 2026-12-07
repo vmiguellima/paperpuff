@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -5,6 +6,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::ai::json_extract::parse_json_response;
+use crate::ai::local_extractive::extract_job_skills_offline;
 use crate::ai::prompts::{
     build_cv_tailoring_user_prompt, build_job_extraction_user_prompt,
     build_profile_extraction_user_prompt, build_template_generation_user_prompt,
@@ -17,7 +19,7 @@ use crate::ai::provider::{
     TemplateGenerationInput,
 };
 use crate::auth::openai_chatgpt::OpenAiChatGptOAuthProvider;
-use crate::domain::job::JobPosting;
+use crate::domain::job::{JobPosting, JobSkillPriority, JobSkillRequirement};
 use crate::domain::settings::{ProviderAuthMethod, ProviderMetadata};
 use crate::error::{AppError, AppResult};
 use crate::security::url_guard::validate_provider_base_url;
@@ -25,6 +27,19 @@ use crate::security::url_guard::validate_provider_base_url;
 const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
 const OPENAI_RESPONSES_ENDPOINT: &str = "https://api.openai.com/v1/responses";
 const REQUEST_TIMEOUT_SECS: u64 = 120;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawExtractedJobSkill {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub priority: String,
+    #[serde(default)]
+    pub context: String,
+}
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,10 +58,81 @@ pub(crate) struct RawExtractedJob {
     pub requirements: Vec<String>,
     #[serde(default)]
     pub responsibilities: Vec<String>,
+    #[serde(default)]
+    pub required_skills: Vec<RawExtractedJobSkill>,
+}
+
+fn parse_skill_priority(raw: &str) -> JobSkillPriority {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.contains("pref")
+        || lower.contains("nice")
+        || lower.contains("bonus")
+        || lower.contains("opt")
+        || lower.contains("plus")
+    {
+        JobSkillPriority::Preferred
+    } else {
+        JobSkillPriority::Core
+    }
 }
 
 impl RawExtractedJob {
     pub fn into_job_posting(self, input: &JobExtractionInput) -> JobPosting {
+        let description = self.description.trim().to_string();
+        let requirements: Vec<String> = self
+            .requirements
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let responsibilities: Vec<String> = self
+            .responsibilities
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        let mut seen_skills = HashSet::new();
+        let mut required_skills: Vec<JobSkillRequirement> = self
+            .required_skills
+            .into_iter()
+            .filter_map(|s| {
+                let name = s.name.trim().to_string();
+                if name.is_empty() || name.chars().count() > 60 {
+                    return None;
+                }
+                if !seen_skills.insert(name.to_ascii_lowercase()) {
+                    return None;
+                }
+                let category = if s.category.trim().is_empty() {
+                    "General".to_string()
+                } else {
+                    s.category.trim().to_string()
+                };
+                Some(JobSkillRequirement {
+                    name,
+                    category,
+                    priority: parse_skill_priority(&s.priority),
+                    context: s.context.trim().to_string(),
+                })
+            })
+            .collect();
+
+        required_skills.sort_by_key(|s| match s.priority {
+            JobSkillPriority::Core => 0u8,
+            JobSkillPriority::Preferred => 1u8,
+        });
+        required_skills.truncate(15);
+
+        if required_skills.is_empty() {
+            required_skills = extract_job_skills_offline(
+                &input.raw_text,
+                &requirements,
+                &responsibilities,
+                &description,
+            );
+        }
+
         JobPosting {
             url: input.url.clone(),
             title: if !self.title.trim().is_empty() {
@@ -59,19 +145,10 @@ impl RawExtractedJob {
             company: self.company.trim().to_string(),
             location: self.location.trim().to_string(),
             employment_type: self.employment_type.trim().to_string(),
-            description: self.description.trim().to_string(),
-            requirements: self
-                .requirements
-                .into_iter()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect(),
-            responsibilities: self
-                .responsibilities
-                .into_iter()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect(),
+            description,
+            requirements,
+            responsibilities,
+            required_skills,
             fetched_at: input.fetched_at.clone(),
         }
     }
@@ -660,5 +737,64 @@ mod tests {
         .unwrap();
         let err = acc.push_line("").unwrap_err();
         assert!(err.to_string().contains("ChatGPT Settings -> Usage"));
+    }
+
+    #[test]
+    fn raw_extracted_job_deduplicates_sorts_and_falls_back_for_required_skills() {
+        let input = JobExtractionInput {
+            url: "https://example.com/jobs/1".into(),
+            page_title: "Full-Stack Engineer".into(),
+            raw_text: "Requirements:\n- Build services in Rust and Kubernetes.\nNice to have:\n- Redis caching.".into(),
+            fetched_at: "2026-12-07T00:00:00Z".into(),
+        };
+
+        let raw_with_skills = RawExtractedJob {
+            title: "Full-Stack Engineer".into(),
+            company: "Acme".into(),
+            required_skills: vec![
+                RawExtractedJobSkill {
+                    name: "Redis".into(),
+                    category: "Tools & Infrastructure".into(),
+                    priority: "preferred".into(),
+                    context: "Redis caching.".into(),
+                },
+                RawExtractedJobSkill {
+                    name: "Rust".into(),
+                    category: "Languages".into(),
+                    priority: "core".into(),
+                    context: "Build services in Rust.".into(),
+                },
+                RawExtractedJobSkill {
+                    name: "rust".into(),
+                    category: "Languages".into(),
+                    priority: "core".into(),
+                    context: "Duplicate".into(),
+                },
+            ],
+            ..Default::default()
+        };
+
+        let posting = raw_with_skills.into_job_posting(&input);
+        assert_eq!(posting.required_skills.len(), 2);
+        assert_eq!(posting.required_skills[0].name, "Rust");
+        assert_eq!(posting.required_skills[0].priority, JobSkillPriority::Core);
+        assert_eq!(posting.required_skills[1].name, "Redis");
+        assert_eq!(posting.required_skills[1].priority, JobSkillPriority::Preferred);
+
+        // When an LLM omits requiredSkills, offline fallback extracts them from raw_text.
+        let raw_without_skills = RawExtractedJob {
+            title: "Full-Stack Engineer".into(),
+            company: "Acme".into(),
+            ..Default::default()
+        };
+        let fallback_posting = raw_without_skills.into_job_posting(&input);
+        let fallback_names: Vec<&str> = fallback_posting
+            .required_skills
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect();
+        assert!(fallback_names.contains(&"Rust"));
+        assert!(fallback_names.contains(&"Kubernetes"));
+        assert!(fallback_names.contains(&"Redis"));
     }
 }

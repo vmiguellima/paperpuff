@@ -7,7 +7,7 @@ use crate::ai::provider::{
     RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, RawTailoredEducation,
     RawTailoredExperience, TailorCvInput, TemplateGenerationInput,
 };
-use crate::domain::job::JobPosting;
+use crate::domain::job::{JobPosting, JobSkillPriority, JobSkillRequirement};
 use crate::domain::settings::ProviderMetadata;
 use crate::domain::template::{
     classic_editorial_style, BulletMarkerStyle, CvSectionKey, DensityPreset, FontFamilyChoice,
@@ -131,15 +131,24 @@ impl AiProvider for LocalExtractiveProvider {
             title = "Target Vacancy".to_string();
         }
 
+        let description = desc_lines.join(" ");
+        let required_skills = extract_job_skills_offline(
+            &input.raw_text,
+            &requirements,
+            &responsibilities,
+            &description,
+        );
+
         Ok(JobPosting {
             url: input.url.clone(),
             title,
             company,
             location,
             employment_type,
-            description: desc_lines.join(" "),
+            description,
             requirements,
             responsibilities,
+            required_skills,
             fetched_at: input.fetched_at.clone(),
         })
     }
@@ -537,4 +546,327 @@ fn overlap_score(text: &str, target_tokens: &HashSet<String>) -> usize {
         .iter()
         .filter(|tok| target_tokens.contains(*tok))
         .count()
+}
+
+struct SkillCatalogEntry {
+    canonical: &'static str,
+    category: &'static str,
+    aliases: &'static [&'static str],
+    case_sensitive: bool,
+}
+
+const JOB_SKILL_CATALOG: &[SkillCatalogEntry] = &[
+    // Languages
+    SkillCatalogEntry { canonical: "TypeScript", category: "Languages", aliases: &["typescript"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "JavaScript", category: "Languages", aliases: &["javascript", "es6", "ecmascript"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Python", category: "Languages", aliases: &["python"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Rust", category: "Languages", aliases: &["rust"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Go", category: "Languages", aliases: &["golang"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Go", category: "Languages", aliases: &["Go"], case_sensitive: true },
+    SkillCatalogEntry { canonical: "Java", category: "Languages", aliases: &["java"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Kotlin", category: "Languages", aliases: &["kotlin"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Swift", category: "Languages", aliases: &["swift"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "C#", category: "Languages", aliases: &["c#", "csharp"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "C++", category: "Languages", aliases: &["c++", "cpp"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Ruby", category: "Languages", aliases: &["ruby"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "PHP", category: "Languages", aliases: &["php"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Scala", category: "Languages", aliases: &["scala"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Elixir", category: "Languages", aliases: &["elixir"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "SQL", category: "Languages", aliases: &["sql"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "HTML & CSS", category: "Languages", aliases: &["html/css", "html5", "css3"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Bash", category: "Languages", aliases: &["bash", "shell scripting"], case_sensitive: false },
+
+    // Frameworks & Libraries
+    SkillCatalogEntry { canonical: "React", category: "Frameworks & Libraries", aliases: &["react", "react.js", "reactjs"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Next.js", category: "Frameworks & Libraries", aliases: &["next.js", "nextjs"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Vue.js", category: "Frameworks & Libraries", aliases: &["vue", "vue.js", "vuejs"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Angular", category: "Frameworks & Libraries", aliases: &["angular"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Svelte", category: "Frameworks & Libraries", aliases: &["svelte", "sveltekit"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Node.js", category: "Frameworks & Libraries", aliases: &["node.js", "nodejs"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Express", category: "Frameworks & Libraries", aliases: &["express.js", "expressjs"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "NestJS", category: "Frameworks & Libraries", aliases: &["nestjs", "nest.js"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Django", category: "Frameworks & Libraries", aliases: &["django"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "FastAPI", category: "Frameworks & Libraries", aliases: &["fastapi"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Flask", category: "Frameworks & Libraries", aliases: &["flask"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Spring Boot", category: "Frameworks & Libraries", aliases: &["spring boot", "springboot"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Ruby on Rails", category: "Frameworks & Libraries", aliases: &["ruby on rails", "rails"], case_sensitive: false },
+    SkillCatalogEntry { canonical: ".NET", category: "Frameworks & Libraries", aliases: &[".net", "asp.net", "dotnet"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "GraphQL", category: "Frameworks & Libraries", aliases: &["graphql"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "gRPC", category: "Frameworks & Libraries", aliases: &["grpc"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "REST APIs", category: "Frameworks & Libraries", aliases: &["rest api", "rest apis", "restful"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Tailwind CSS", category: "Frameworks & Libraries", aliases: &["tailwind", "tailwind css", "tailwindcss"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "React Native", category: "Frameworks & Libraries", aliases: &["react native"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Flutter", category: "Frameworks & Libraries", aliases: &["flutter"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Tauri", category: "Frameworks & Libraries", aliases: &["tauri"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Electron", category: "Frameworks & Libraries", aliases: &["electron"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "PyTorch", category: "Frameworks & Libraries", aliases: &["pytorch"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "TensorFlow", category: "Frameworks & Libraries", aliases: &["tensorflow"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "scikit-learn", category: "Frameworks & Libraries", aliases: &["scikit-learn", "sklearn"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Pandas", category: "Frameworks & Libraries", aliases: &["pandas"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Apache Spark", category: "Frameworks & Libraries", aliases: &["spark", "pyspark", "apache spark"], case_sensitive: false },
+
+    // Tools & Infrastructure
+    SkillCatalogEntry { canonical: "Kubernetes", category: "Tools & Infrastructure", aliases: &["kubernetes", "k8s"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Docker", category: "Tools & Infrastructure", aliases: &["docker", "containers", "containerization"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Terraform", category: "Tools & Infrastructure", aliases: &["terraform"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "AWS", category: "Tools & Infrastructure", aliases: &["aws", "amazon web services"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Google Cloud (GCP)", category: "Tools & Infrastructure", aliases: &["gcp", "google cloud"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Azure", category: "Tools & Infrastructure", aliases: &["azure", "microsoft azure"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "PostgreSQL", category: "Tools & Infrastructure", aliases: &["postgresql", "postgres"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "MySQL", category: "Tools & Infrastructure", aliases: &["mysql"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "SQLite", category: "Tools & Infrastructure", aliases: &["sqlite"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "MongoDB", category: "Tools & Infrastructure", aliases: &["mongodb", "mongo"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Redis", category: "Tools & Infrastructure", aliases: &["redis"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Kafka", category: "Tools & Infrastructure", aliases: &["kafka", "apache kafka"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Elasticsearch", category: "Tools & Infrastructure", aliases: &["elasticsearch", "opensearch"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Snowflake", category: "Tools & Infrastructure", aliases: &["snowflake"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "dbt", category: "Tools & Infrastructure", aliases: &["dbt"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Airflow", category: "Tools & Infrastructure", aliases: &["airflow", "apache airflow"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Git", category: "Tools & Infrastructure", aliases: &["git"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "CI/CD", category: "Tools & Infrastructure", aliases: &["ci/cd", "github actions", "gitlab ci", "jenkins"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Linux", category: "Tools & Infrastructure", aliases: &["linux"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Playwright", category: "Tools & Infrastructure", aliases: &["playwright"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Cypress", category: "Tools & Infrastructure", aliases: &["cypress"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Jest", category: "Tools & Infrastructure", aliases: &["jest"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Vitest", category: "Tools & Infrastructure", aliases: &["vitest"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Datadog", category: "Tools & Infrastructure", aliases: &["datadog"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Prometheus", category: "Tools & Infrastructure", aliases: &["prometheus", "grafana"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "OpenTelemetry", category: "Tools & Infrastructure", aliases: &["opentelemetry", "otel"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "WebSockets", category: "Tools & Infrastructure", aliases: &["websockets", "websocket"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "WebAssembly", category: "Tools & Infrastructure", aliases: &["webassembly", "wasm"], case_sensitive: false },
+
+    // Design & Product
+    SkillCatalogEntry { canonical: "Figma", category: "Design & Product", aliases: &["figma"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Design Systems", category: "Design & Product", aliases: &["design systems", "design system"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Accessibility (WCAG)", category: "Design & Product", aliases: &["accessibility", "wcag", "a11y"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "User Research", category: "Design & Product", aliases: &["user research", "usability testing"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Prototyping", category: "Design & Product", aliases: &["prototyping"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Product Analytics", category: "Design & Product", aliases: &["product analytics", "a/b testing", "experimentation"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Roadmapping", category: "Design & Product", aliases: &["roadmapping", "product roadmap"], case_sensitive: false },
+
+    // Domain & Methods
+    SkillCatalogEntry { canonical: "Microservices", category: "Domain & Methods", aliases: &["microservices"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Distributed Systems", category: "Domain & Methods", aliases: &["distributed systems"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "System Design", category: "Domain & Methods", aliases: &["system design", "software architecture"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Agile / Scrum", category: "Domain & Methods", aliases: &["agile", "scrum"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Machine Learning", category: "Domain & Methods", aliases: &["machine learning", "deep learning"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "LLMs & Generative AI", category: "Domain & Methods", aliases: &["llm", "llms", "generative ai", "rag"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Security & OAuth", category: "Domain & Methods", aliases: &["oauth", "oauth2", "oidc", "application security"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Observability", category: "Domain & Methods", aliases: &["observability"], case_sensitive: false },
+    SkillCatalogEntry { canonical: "Data Modeling", category: "Domain & Methods", aliases: &["data modeling", "data pipelines", "etl"], case_sensitive: false },
+];
+
+fn is_skill_boundary_char(ch: char) -> bool {
+    !(ch.is_alphanumeric() || ch == '_' || ch == '+' || ch == '#')
+}
+
+fn contains_skill_alias(haystack: &str, alias: &str, case_sensitive: bool) -> bool {
+    if alias.is_empty() || haystack.len() < alias.len() {
+        return false;
+    }
+
+    let (source, needle): (String, String) = if case_sensitive {
+        (haystack.to_string(), alias.to_string())
+    } else {
+        (haystack.to_ascii_lowercase(), alias.to_ascii_lowercase())
+    };
+
+    let mut search_start = 0;
+    while let Some(rel_idx) = source[search_start..].find(&needle) {
+        let start = search_start + rel_idx;
+        let end = start + needle.len();
+        let left_ok = source[..start]
+            .chars()
+            .next_back()
+            .is_none_or(is_skill_boundary_char);
+        let right_ok = source[end..]
+            .chars()
+            .next()
+            .is_none_or(is_skill_boundary_char);
+
+        if left_ok && right_ok {
+            return true;
+        }
+        search_start = start + needle.len().max(1);
+        if search_start >= source.len() {
+            break;
+        }
+    }
+    false
+}
+
+fn line_looks_preferred(line_lower: &str) -> bool {
+    line_lower.contains("nice to have")
+        || line_lower.contains("nice-to-have")
+        || line_lower.contains("bonus")
+        || line_lower.contains("is a plus")
+        || line_lower.contains("a plus")
+        || line_lower.contains("preferred")
+        || line_lower.contains("optional")
+        || line_lower.contains("ideally")
+        || line_lower.contains("advantage")
+}
+
+/// Deterministic extractor identifying concrete skills mentioned in a job posting,
+/// along with the best context snippet and inferred priority (core vs. preferred).
+pub(crate) fn extract_job_skills_offline(
+    raw_text: &str,
+    requirements: &[String],
+    responsibilities: &[String],
+    description: &str,
+) -> Vec<JobSkillRequirement> {
+    // Build candidate lines tagged with whether they appear inside a "nice to have" section.
+    let mut tagged_lines: Vec<(String, bool)> = Vec::new();
+    let mut in_preferred_section = false;
+
+    for raw_line in raw_text.lines() {
+        let raw_trimmed = raw_line.trim();
+        let is_bullet = raw_trimmed.starts_with("- ")
+            || raw_trimmed.starts_with("• ")
+            || raw_trimmed.starts_with("* ");
+        let trimmed = raw_trimmed
+            .trim_start_matches("- ")
+            .trim_start_matches("• ")
+            .trim_start_matches("* ")
+            .trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        let looks_like_heading = !is_bullet
+            && (trimmed.ends_with(':') || trimmed.split_whitespace().count() <= 5)
+            && trimmed.len() <= 55;
+        if looks_like_heading && line_looks_preferred(&lower) {
+            in_preferred_section = true;
+            continue;
+        }
+        if looks_like_heading
+            && (lower.starts_with("requirements")
+                || lower.starts_with("qualifications")
+                || lower.starts_with("what you'll need")
+                || lower.starts_with("must have")
+                || lower.starts_with("responsibilities"))
+        {
+            in_preferred_section = false;
+            continue;
+        }
+        tagged_lines.push((
+            trimmed.to_string(),
+            in_preferred_section || line_looks_preferred(&lower),
+        ));
+    }
+
+    if tagged_lines.is_empty() {
+        for req in requirements {
+            let lower = req.to_ascii_lowercase();
+            tagged_lines.push((req.trim().to_string(), line_looks_preferred(&lower)));
+        }
+        for resp in responsibilities {
+            let lower = resp.to_ascii_lowercase();
+            tagged_lines.push((resp.trim().to_string(), line_looks_preferred(&lower)));
+        }
+        if !description.trim().is_empty() {
+            for sentence in description.split(". ") {
+                let s = sentence.trim();
+                if !s.is_empty() {
+                    tagged_lines.push((s.to_string(), line_looks_preferred(&s.to_ascii_lowercase())));
+                }
+            }
+        }
+    }
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut found: Vec<JobSkillRequirement> = Vec::new();
+
+    for entry in JOB_SKILL_CATALOG {
+        let key = entry.canonical.to_ascii_lowercase();
+        if seen.contains(&key) {
+            continue;
+        }
+
+        let mut matched_context: Option<(String, bool)> = None;
+        for (line, is_pref) in &tagged_lines {
+            if entry
+                .aliases
+                .iter()
+                .any(|alias| contains_skill_alias(line, alias, entry.case_sensitive))
+            {
+                let snippet = if line.chars().count() > 180 {
+                    let truncated: String = line.chars().take(177).collect();
+                    format!("{truncated}…")
+                } else {
+                    line.clone()
+                };
+                match &matched_context {
+                    None => matched_context = Some((snippet, *is_pref)),
+                    // Upgrade from preferred to core if mentioned again as a core requirement.
+                    Some((_, true)) if !*is_pref => matched_context = Some((snippet, false)),
+                    _ => {}
+                }
+            }
+        }
+
+        if let Some((context, is_pref)) = matched_context {
+            seen.insert(key);
+            found.push(JobSkillRequirement {
+                name: entry.canonical.to_string(),
+                category: entry.category.to_string(),
+                priority: if is_pref {
+                    JobSkillPriority::Preferred
+                } else {
+                    JobSkillPriority::Core
+                },
+                context,
+            });
+        }
+    }
+
+    // Core requirements first, then preferred/nice-to-have.
+    found.sort_by_key(|s| match s.priority {
+        JobSkillPriority::Core => 0u8,
+        JobSkillPriority::Preferred => 1u8,
+    });
+    found.truncate(12);
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_discrete_job_skills_with_priority_and_safe_word_boundaries() {
+        let posting = "\
+Job Title: Senior Full-Stack Engineer
+Company: Linear
+Requirements:
+- Strong experience with TypeScript, React, and GraphQL APIs.
+- Operate production services on Kubernetes and PostgreSQL.
+- Write reliable browser tests with Playwright.
+Nice to have:
+- Experience with Redis caching is a plus.
+- Collaborating on Design Systems and going above and beyond.
+";
+        let skills = extract_job_skills_offline(posting, &[], &[], "");
+        let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
+
+        assert!(names.contains(&"TypeScript"));
+        assert!(names.contains(&"React"));
+        assert!(names.contains(&"GraphQL"));
+        assert!(names.contains(&"Kubernetes"));
+        assert!(names.contains(&"PostgreSQL"));
+        assert!(names.contains(&"Playwright"));
+        assert!(names.contains(&"Redis"));
+        assert!(names.contains(&"Design Systems"));
+        // "going" must not false-match Go, and "JavaScript" must not false-match Java
+        assert!(!names.contains(&"Go"));
+        assert!(!names.contains(&"Java"));
+
+        let graphql = skills.iter().find(|s| s.name == "GraphQL").unwrap();
+        assert_eq!(graphql.priority, JobSkillPriority::Core);
+        assert!(graphql.context.contains("GraphQL"));
+
+        let redis = skills.iter().find(|s| s.name == "Redis").unwrap();
+        assert_eq!(redis.priority, JobSkillPriority::Preferred);
+    }
 }
