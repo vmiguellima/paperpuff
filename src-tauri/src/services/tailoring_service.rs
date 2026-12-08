@@ -58,7 +58,7 @@ pub async fn create_tailored_application(
     let profile = services.storage.get_profile()?;
     if !profile.has_tailorable_content() {
         return Err(AppError::Validation(
-            "Your profile is empty. Add your experience, education, skills, or languages in Profile before tailoring a CV."
+            "Your profile is empty. Add your experience, custom sections, education, skills, or languages in Profile before tailoring a CV."
                 .into(),
         ));
     }
@@ -121,7 +121,7 @@ pub async fn retailor_application(
     let profile = services.storage.get_profile()?;
     if !profile.has_tailorable_content() {
         return Err(AppError::Validation(
-            "Add experience, education, skills, or languages to your Profile before re-tailoring."
+            "Add experience, custom sections, education, skills, or languages to your Profile before re-tailoring."
                 .into(),
         ));
     }
@@ -163,7 +163,10 @@ mod tests {
     use super::*;
     use crate::ai::registry::ProviderRegistry;
     use crate::auth::registry::OAuthProviderRegistry;
-    use crate::domain::profile::{ContactInfo, ExperienceItem, LanguageItem, SkillItem, UserProfile};
+    use crate::domain::profile::{
+        ContactInfo, CustomSection, CustomSectionItem, ExperienceItem, LanguageItem, SkillItem,
+        UserProfile,
+    };
     use crate::pdf::registry::PdfLayoutRegistry;
     use crate::security::secrets::InMemorySecretStore;
     use crate::storage::sqlite::SqliteRepository;
@@ -227,6 +230,25 @@ mod tests {
                 name: "English".into(),
                 proficiency: "Native".into(),
             }],
+            custom_sections: vec![CustomSection {
+                id: "sec-oss".into(),
+                title: "Open Source".into(),
+                items: vec![CustomSectionItem {
+                    id: "oss-1".into(),
+                    title: "Paperpuff".into(),
+                    subtitle: "Creator & Maintainer".into(),
+                    location: String::new(),
+                    url: "github.com/vmiguellima/paperpuff".into(),
+                    start_date: "2026-01".into(),
+                    end_date: None,
+                    current: true,
+                    summary: "Open-source local-first CV tailoring desktop app.".into(),
+                    highlights: vec![
+                        "Designed declarative PDF and React CV layouts in Rust and TypeScript.".into(),
+                    ],
+                    technologies: vec!["Rust".into(), "TypeScript".into(), "Tauri".into()],
+                }],
+            }],
             updated_at: String::new(),
         };
 
@@ -256,6 +278,9 @@ mod tests {
 
         assert_eq!(app.tailored_cv.experiences.len(), 1);
         assert_eq!(app.tailored_cv.skills.len(), 2);
+        assert_eq!(app.tailored_cv.custom_sections.len(), 1);
+        assert_eq!(app.tailored_cv.custom_sections[0].title, "Open Source");
+        assert_eq!(app.tailored_cv.custom_sections[0].items[0].title, "Paperpuff");
         // Kubernetes/Terraform is NOT invented in skills; it is reported honestly in missing_requirements.
         assert!(app
             .tailored_cv

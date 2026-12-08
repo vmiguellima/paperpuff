@@ -102,6 +102,7 @@ const BULLET_OPTIONS = [
 const SECTION_LABELS: Record<CvSectionKey, string> = {
   summary: "Profile Summary",
   experience: "Work Experience",
+  "custom-sections": "Custom Sections",
   education: "Education",
   skills: "Skills",
   languages: "Languages",

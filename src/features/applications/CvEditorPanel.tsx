@@ -1,4 +1,10 @@
-import type { CvDocument, TailoredEducation, TailoredExperience } from "../../types/domain";
+import type {
+  CvDocument,
+  TailoredCustomSection,
+  TailoredCustomSectionItem,
+  TailoredEducation,
+  TailoredExperience,
+} from "../../types/domain";
 
 interface CvEditorPanelProps {
   cv: CvDocument;
@@ -6,6 +12,8 @@ interface CvEditorPanelProps {
 }
 
 export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
+  const customSections = cv.customSections ?? [];
+
   const updateExp = (sourceId: string, patch: Partial<TailoredExperience>) => {
     onChange({
       ...cv,
@@ -22,6 +30,62 @@ export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
     const [moved] = copy.splice(index, 1);
     copy.splice(target, 0, moved);
     onChange({ ...cv, experiences: copy });
+  };
+
+  const updateCustomSection = (
+    sectionId: string,
+    patch: Partial<TailoredCustomSection>
+  ) => {
+    onChange({
+      ...cv,
+      customSections: customSections.map((s) =>
+        s.sourceId === sectionId ? { ...s, ...patch } : s
+      ),
+    });
+  };
+
+  const moveCustomSection = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= customSections.length) return;
+    const copy = [...customSections];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(target, 0, moved);
+    onChange({ ...cv, customSections: copy });
+  };
+
+  const updateCustomItem = (
+    sectionId: string,
+    itemId: string,
+    patch: Partial<TailoredCustomSectionItem>
+  ) => {
+    onChange({
+      ...cv,
+      customSections: customSections.map((s) =>
+        s.sourceId === sectionId
+          ? {
+              ...s,
+              items: s.items.map((item) =>
+                item.sourceId === itemId ? { ...item, ...patch } : item
+              ),
+            }
+          : s
+      ),
+    });
+  };
+
+  const moveCustomItem = (sectionId: string, index: number, delta: -1 | 1) => {
+    onChange({
+      ...cv,
+      customSections: customSections.map((s) => {
+        if (s.sourceId !== sectionId) return s;
+        const target = index + delta;
+        if (target < 0 || target >= s.items.length) return s;
+        const copy = [...s.items];
+        const [moved] = copy.splice(index, 1);
+        copy.splice(target, 0, moved);
+        return { ...s, items: copy };
+      }),
+    });
   };
 
   const updateEdu = (sourceId: string, patch: Partial<TailoredEducation>) => {
@@ -151,6 +215,160 @@ export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
                         </div>
                       ))}
                     </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {customSections.length > 0 && (
+        <div className="section-stack">
+          <div>
+            <h3>Custom Sections</h3>
+            <p className="text-muted">
+              Toggle sections or entries on/off, reorder them, or fine-tune tailored highlights.
+            </p>
+          </div>
+          <div className="item-list">
+            {customSections.map((section, sIdx) => (
+              <div key={section.sourceId} className="entry-card">
+                <div className="entry-card-header">
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={section.included}
+                      onChange={(e) =>
+                        updateCustomSection(section.sourceId, {
+                          included: e.target.checked,
+                        })
+                      }
+                    />
+                    <strong>{section.title}</strong>
+                  </label>
+                  <div className="entry-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={sIdx === 0}
+                      onClick={() => moveCustomSection(sIdx, -1)}
+                      aria-label={`Move ${section.title} section up`}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={sIdx === customSections.length - 1}
+                      onClick={() => moveCustomSection(sIdx, 1)}
+                      aria-label={`Move ${section.title} section down`}
+                    >
+                      ↓
+                    </button>
+                  </div>
+                </div>
+
+                {section.included && section.items.length > 0 && (
+                  <div className="item-list">
+                    {section.items.map((item, iIdx) => (
+                      <div
+                        key={item.sourceId}
+                        className="entry-card"
+                        style={{ background: "var(--bg-subtle, var(--surface-subtle))" }}
+                      >
+                        <div className="entry-card-header">
+                          <label className="checkbox-row">
+                            <input
+                              type="checkbox"
+                              checked={item.included}
+                              onChange={(e) =>
+                                updateCustomItem(section.sourceId, item.sourceId, {
+                                  included: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>
+                              <strong>{item.title}</strong>
+                              {item.subtitle ? ` · ${item.subtitle}` : ""}
+                            </span>
+                          </label>
+                          <div className="entry-actions">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={iIdx === 0}
+                              onClick={() => moveCustomItem(section.sourceId, iIdx, -1)}
+                              aria-label={`Move ${item.title} up`}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={iIdx === section.items.length - 1}
+                              onClick={() => moveCustomItem(section.sourceId, iIdx, 1)}
+                              aria-label={`Move ${item.title} down`}
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        </div>
+
+                        {item.included && (
+                          <div className="field">
+                            <div className="row-between">
+                              <label>Highlights</label>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() =>
+                                  updateCustomItem(section.sourceId, item.sourceId, {
+                                    highlights: [...item.highlights, ""],
+                                  })
+                                }
+                              >
+                                + Bullet
+                              </button>
+                            </div>
+                            <div className="item-list">
+                              {item.highlights.map((bullet, bIdx) => (
+                                <div key={bIdx} className="bullet-row">
+                                  <textarea
+                                    className="textarea"
+                                    rows={2}
+                                    style={{ minHeight: 54 }}
+                                    aria-label={`${item.title} bullet ${bIdx + 1}`}
+                                    value={bullet}
+                                    onChange={(e) => {
+                                      const next = [...item.highlights];
+                                      next[bIdx] = e.target.value;
+                                      updateCustomItem(section.sourceId, item.sourceId, {
+                                        highlights: next,
+                                      });
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-icon"
+                                    onClick={() =>
+                                      updateCustomItem(section.sourceId, item.sourceId, {
+                                        highlights: item.highlights.filter(
+                                          (_, i) => i !== bIdx
+                                        ),
+                                      })
+                                    }
+                                    aria-label={`Remove ${item.title} bullet ${bIdx + 1}`}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

@@ -276,11 +276,25 @@ export function ImportProfileModal({
     });
   };
 
+  const toggleCustomSection = (id: string) => {
+    setSelection((prev) => {
+      if (!prev) return prev;
+      const exists = prev.customSectionIds.includes(id);
+      return {
+        ...prev,
+        customSectionIds: exists
+          ? prev.customSectionIds.filter((x) => x !== id)
+          : [...prev.customSectionIds, id],
+      };
+    });
+  };
+
   const selectedCount = selection
     ? (selection.contact ? 1 : 0) +
       (selection.summary ? 1 : 0) +
       selection.experienceIds.length +
       selection.educationIds.length +
+      selection.customSectionIds.length +
       (selection.skills ? 1 : 0) +
       (selection.languages ? 1 : 0)
     : 0;
@@ -675,6 +689,14 @@ export function ImportProfileModal({
               {extracted.profile.experiences.length}{" "}
               {extracted.profile.experiences.length === 1 ? "Experience" : "Experiences"}
             </span>
+            {(extracted.profile.customSections ?? []).length > 0 && (
+              <span className="review-stat-pill">
+                {(extracted.profile.customSections ?? []).length}{" "}
+                {(extracted.profile.customSections ?? []).length === 1
+                  ? "Custom Section"
+                  : "Custom Sections"}
+              </span>
+            )}
             <span className="review-stat-pill">
               {extracted.profile.education.length} Education
             </span>
@@ -823,6 +845,33 @@ export function ImportProfileModal({
                         ]
                           .filter(Boolean)
                           .join(" · ")}
+                      </div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Custom Sections Review */}
+          {(extracted.profile.customSections ?? []).length > 0 && (
+            <div className="review-section-card">
+              <h3>
+                Custom Sections ({selection.customSectionIds.length}/
+                {(extracted.profile.customSections ?? []).length})
+              </h3>
+              <div className="review-item-list">
+                {(extracted.profile.customSections ?? []).map((sec) => (
+                  <label key={sec.id} className="review-item-row">
+                    <input
+                      type="checkbox"
+                      checked={selection.customSectionIds.includes(sec.id)}
+                      onChange={() => toggleCustomSection(sec.id)}
+                    />
+                    <div>
+                      <div className="review-item-title">{sec.title}</div>
+                      <div className="review-item-sub">
+                        {sec.items.map((item) => item.title).filter(Boolean).join(" · ")}
                       </div>
                     </div>
                   </label>

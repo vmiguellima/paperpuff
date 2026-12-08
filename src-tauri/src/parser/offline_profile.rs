@@ -3,11 +3,12 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::ai::provider::{
-    RawExtractedContact, RawExtractedEducation, RawExtractedExperience, RawExtractedLanguage,
-    RawExtractedProfile, RawExtractedSkill,
+    RawExtractedContact, RawExtractedCustomSection, RawExtractedCustomSectionItem,
+    RawExtractedEducation, RawExtractedExperience, RawExtractedLanguage, RawExtractedProfile,
+    RawExtractedSkill,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum CvSection {
     Header,
     Summary,
@@ -15,7 +16,8 @@ enum CvSection {
     Education,
     Skills,
     Languages,
-    Other,
+    Custom(usize),
+    Ignore,
 }
 
 /// Deterministic, zero-network heuristic CV parser used when the user chooses the
@@ -33,11 +35,12 @@ pub fn parse_profile_offline(raw_text: &str) -> RawExtractedProfile {
     let mut edu_lines = Vec::new();
     let mut skill_lines = Vec::new();
     let mut lang_lines = Vec::new();
+    let mut custom_buckets: Vec<(String, Vec<&str>)> = Vec::new();
 
     let mut section = CvSection::Header;
 
     for line in &lines {
-        if let Some(next_section) = detect_section_heading(line) {
+        if let Some(next_section) = detect_section_heading(line, &mut custom_buckets) {
             section = next_section;
             continue;
         }
@@ -48,7 +51,12 @@ pub fn parse_profile_offline(raw_text: &str) -> RawExtractedProfile {
             CvSection::Education => edu_lines.push(*line),
             CvSection::Skills => skill_lines.push(*line),
             CvSection::Languages => lang_lines.push(*line),
-            CvSection::Other => {}
+            CvSection::Custom(idx) => {
+                if let Some((_, bucket_lines)) = custom_buckets.get_mut(idx) {
+                    bucket_lines.push(*line);
+                }
+            }
+            CvSection::Ignore => {}
         }
     }
 
@@ -58,6 +66,17 @@ pub fn parse_profile_offline(raw_text: &str) -> RawExtractedProfile {
     let education = parse_education(&edu_lines);
     let skills = parse_skills(&skill_lines);
     let languages = parse_languages(&lang_lines);
+    let custom_sections = custom_buckets
+        .into_iter()
+        .filter_map(|(title, bucket_lines)| {
+            let items = parse_custom_section_items(&bucket_lines);
+            if items.is_empty() {
+                None
+            } else {
+                Some(RawExtractedCustomSection { title, items })
+            }
+        })
+        .collect();
 
     RawExtractedProfile {
         contact,
@@ -66,10 +85,14 @@ pub fn parse_profile_offline(raw_text: &str) -> RawExtractedProfile {
         education,
         skills,
         languages,
+        custom_sections,
     }
 }
 
-fn detect_section_heading(line: &str) -> Option<CvSection> {
+fn detect_section_heading(
+    line: &str,
+    custom_buckets: &mut Vec<(String, Vec<&str>)>,
+) -> Option<CvSection> {
     let stripped = line
         .trim_start_matches('#')
         .trim()
@@ -102,9 +125,33 @@ fn detect_section_heading(line: &str) -> Option<CvSection> {
         | "skills & technologies"
         | "technologies" => Some(CvSection::Skills),
         "languages" | "spoken languages" => Some(CvSection::Languages),
-        "projects" | "certifications" | "publications" | "awards" | "interests" | "references" => {
-            Some(CvSection::Other)
+        "open source"
+        | "open-source"
+        | "open source work"
+        | "open-source work"
+        | "open source projects"
+        | "projects"
+        | "selected projects"
+        | "personal projects"
+        | "side projects"
+        | "certifications"
+        | "licenses & certifications"
+        | "publications"
+        | "awards"
+        | "honors & awards"
+        | "volunteering"
+        | "volunteer experience"
+        | "speaking"
+        | "talks"
+        | "talks & speaking"
+        | "community"
+        | "patents"
+        | "interests" => {
+            let idx = custom_buckets.len();
+            custom_buckets.push((stripped.to_string(), Vec::new()));
+            Some(CvSection::Custom(idx))
         }
+        "references" => Some(CvSection::Ignore),
         _ => None,
     }
 }
@@ -499,6 +546,97 @@ fn parse_languages(lines: &[&str]) -> Vec<RawExtractedLanguage> {
     out
 }
 
+fn parse_custom_section_items(lines: &[&str]) -> Vec<RawExtractedCustomSectionItem> {
+    let mut entries: Vec<RawExtractedCustomSectionItem> = Vec::new();
+    let date_re = date_range_regex();
+    let url_re = OnceLock::new();
+    let url_pattern = url_re.get_or_init(|| {
+        Regex::new(r"(?i)(?:https?://)?(?:www\.)?[a-z0-9\-]+\.[a-z]{2,}(?:/[^\s·|,]*)?")
+            .expect("valid url regex")
+    });
+
+    for line in lines {
+        if is_bullet(line) {
+            let bullet = strip_bullet(line);
+            if !bullet.is_empty() {
+                if let Some(current) = entries.last_mut() {
+                    current.highlights.push(bullet);
+                } else {
+                    entries.push(RawExtractedCustomSectionItem {
+                        title: bullet,
+                        ..Default::default()
+                    });
+                }
+            }
+            continue;
+        }
+
+        let mut start_date = String::new();
+        let mut end_date: Option<String> = None;
+        let mut is_current = false;
+        let working = if let Some(caps) = date_re.captures(line) {
+            start_date = caps.get(1).map(|m| m.as_str().trim()).unwrap_or("").to_string();
+            let end_raw = caps.get(2).map(|m| m.as_str().trim()).unwrap_or("");
+            is_current = matches!(
+                end_raw.to_ascii_lowercase().as_str(),
+                "present" | "current" | "now"
+            );
+            if !is_current && !end_raw.is_empty() {
+                end_date = Some(end_raw.to_string());
+            }
+            date_re
+                .replace(line, "")
+                .trim()
+                .trim_matches(|c: char| matches!(c, '|' | '·' | '-' | '–' | '—' | '(' | ')' | ','))
+                .trim()
+                .to_string()
+        } else {
+            (*line).to_string()
+        };
+
+        let mut url = String::new();
+        let mut parts: Vec<String> = Vec::new();
+        for part in working.split(['·', '|', '—']).map(str::trim).filter(|s| !s.is_empty()) {
+            if url.is_empty() && url_pattern.is_match(part) && !part.contains(' ') {
+                url = part.to_string();
+            } else {
+                parts.push(part.to_string());
+            }
+        }
+
+        // Handle "Project Name - Subtitle" when no ·/| separator was used.
+        if parts.len() == 1 {
+            if let Some((left, right)) = parts[0].split_once(" - ") {
+                parts = vec![left.trim().to_string(), right.trim().to_string()];
+            }
+        }
+
+        let title = parts.first().cloned().unwrap_or_default();
+        let subtitle = if parts.len() > 1 {
+            parts[1..].join(" · ")
+        } else {
+            String::new()
+        };
+
+        if !title.is_empty() {
+            entries.push(RawExtractedCustomSectionItem {
+                title,
+                subtitle,
+                location: String::new(),
+                url,
+                start_date,
+                end_date,
+                current: is_current,
+                summary: String::new(),
+                highlights: Vec::new(),
+                technologies: Vec::new(),
+            });
+        }
+    }
+
+    entries
+}
+
 fn is_bullet(line: &str) -> bool {
     let t = line.trim_start();
     t.starts_with("- ")
@@ -546,6 +684,10 @@ Senior Software Engineer at Bright Studio (2022-03 - Present)
 Frontend Engineer | Harbor Tech | Jan 2019 - Feb 2022
 - Shipped design system components used by 15 product teams.
 
+Open Source
+Paperpuff | Creator & Maintainer | github.com/vmiguellima/paperpuff (2026-01 - Present)
+- Built a local-first AI CV tailoring app with Rust, Tauri, and encrypted SQLite storage.
+
 Education
 MSc, Computer Science 2016 - 2018
 University of Amsterdam · Amsterdam · Cum Laude
@@ -572,6 +714,15 @@ English (Fluent) · Dutch (Native) · German (Intermediate)
         assert_eq!(parsed.experiences[0].company, "Bright Studio");
         assert!(parsed.experiences[0].current);
         assert_eq!(parsed.experiences[0].highlights.len(), 2);
+
+        assert_eq!(parsed.custom_sections.len(), 1);
+        assert_eq!(parsed.custom_sections[0].title, "Open Source");
+        assert_eq!(parsed.custom_sections[0].items.len(), 1);
+        assert_eq!(parsed.custom_sections[0].items[0].title, "Paperpuff");
+        assert_eq!(parsed.custom_sections[0].items[0].subtitle, "Creator & Maintainer");
+        assert_eq!(parsed.custom_sections[0].items[0].url, "github.com/vmiguellima/paperpuff");
+        assert!(parsed.custom_sections[0].items[0].current);
+        assert_eq!(parsed.custom_sections[0].items[0].highlights.len(), 1);
 
         assert_eq!(parsed.education.len(), 1);
         assert_eq!(parsed.education[0].degree, "MSc");

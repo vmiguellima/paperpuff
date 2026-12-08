@@ -158,6 +158,14 @@ export function analyzeJobSkills(
       if (key) experienceTechKeys.add(key);
     }
   }
+  for (const section of profile.customSections ?? []) {
+    for (const item of section.items) {
+      for (const tech of item.technologies) {
+        const key = normalizeSkillKey(tech);
+        if (key) experienceTechKeys.add(key);
+      }
+    }
+  }
 
   const seenJobKeys = new Set<string>();
   const matchedSkills: JobSkillRequirement[] = [];

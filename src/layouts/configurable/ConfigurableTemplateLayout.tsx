@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { CvSectionKey, CvTemplateStyle } from "../../types/domain";
 import {
   formatDateRange,
@@ -35,13 +36,25 @@ export function ConfigurableTemplateLayout({
   const sectionOrder = normalizeSectionOrder(style.sectionOrder);
   const paragraphAlignment = sanitizeParagraphAlignment(style.typography.paragraphAlignment);
 
-  const { contact, targetRole, summary, experiences, education, skills, languages } =
-    document;
+  const {
+    contact,
+    targetRole,
+    summary,
+    experiences,
+    education,
+    skills,
+    languages,
+    customSections = [],
+  } = document;
   const contactItems = getContactItems(contact);
   const displayName = contact.fullName.trim() || "Your Name";
   const displayHeadline = targetRole.trim() || contact.headline.trim();
 
   const visibleExperiences = experiences.filter((e) => e.included);
+  const visibleCustomSections = customSections
+    .filter((s) => s.included && s.title.trim())
+    .map((s) => ({ ...s, items: s.items.filter((i) => i.included) }))
+    .filter((s) => s.items.length > 0);
   const visibleEducation = education.filter((e) => e.included);
   const groupedSkills = groupSkillsByCategory(skills);
   const visibleLanguages = languages.filter((l) => l.included);
@@ -147,6 +160,51 @@ export function ConfigurableTemplateLayout({
               );
             })}
           </section>
+        );
+
+      case "custom-sections":
+        if (visibleCustomSections.length === 0) return null;
+        return (
+          <Fragment key="custom-sections">
+            {visibleCustomSections.map((section) => (
+              <section
+                key={section.sourceId}
+                className="ct-section"
+                aria-label={section.title.trim()}
+              >
+                <h2 className={headingClass}>{section.title.trim()}</h2>
+                {section.items.map((item) => {
+                  const dates = formatDateRange(
+                    item.startDate,
+                    item.endDate,
+                    item.current
+                  );
+                  const metaParts = [item.subtitle, item.location, item.url]
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  const bullets = item.highlights.filter((h) => h.trim());
+                  return (
+                    <div key={item.sourceId} className="ct-entry">
+                      <div className="ct-entry-top">
+                        <div className="ct-entry-role">{item.title}</div>
+                        {dates && <div className="ct-entry-dates">{dates}</div>}
+                      </div>
+                      {metaParts.length > 0 && (
+                        <div className="ct-entry-org">{metaParts.join(" · ")}</div>
+                      )}
+                      {bullets.length > 0 && (
+                        <ul className={bulletClass}>
+                          {bullets.map((bullet, idx) => (
+                            <li key={idx}>{bullet}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            ))}
+          </Fragment>
         );
 
       case "education":
@@ -259,7 +317,11 @@ export function ConfigurableTemplateLayout({
       (k) => k === "skills" || k === "languages"
     );
     const mainKeys = sectionOrder.filter(
-      (k) => k === "summary" || k === "experience" || k === "education"
+      (k) =>
+        k === "summary" ||
+        k === "experience" ||
+        k === "custom-sections" ||
+        k === "education"
     );
 
     return (

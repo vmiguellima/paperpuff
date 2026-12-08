@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { IconClipboard, IconSparkles, IconUpload } from "../../components/Icons";
 import type { UserProfile } from "../../types/domain";
 import { ContactSection } from "./ContactSection";
+import { CustomSectionsSection } from "./CustomSectionsSection";
 import { EducationSection } from "./EducationSection";
 import { ExperienceSection } from "./ExperienceSection";
 import type { ImportInitialTab } from "./ImportProfileModal";
@@ -9,7 +10,13 @@ import { LanguagesSection } from "./LanguagesSection";
 import { hasAnyProfileData } from "./profileMerge";
 import { SkillsSection } from "./SkillsSection";
 
-type ProfileTab = "contact" | "experience" | "education" | "skills" | "languages";
+type ProfileTab =
+  | "contact"
+  | "experience"
+  | "custom"
+  | "education"
+  | "skills"
+  | "languages";
 
 interface ProfileViewProps {
   profile: UserProfile;
@@ -44,10 +51,12 @@ export function ProfileView({
   };
 
   const isEmpty = !hasAnyProfileData(draft);
+  const customSections = draft.customSections ?? [];
 
   const tabs: { id: ProfileTab; label: string; count?: number }[] = [
     { id: "contact", label: "Contact & Summary" },
     { id: "experience", label: "Experience", count: draft.experiences.length },
+    { id: "custom", label: "Custom Sections", count: customSections.length },
     { id: "education", label: "Education", count: draft.education.length },
     { id: "skills", label: "Skills", count: draft.skills.length },
     { id: "languages", label: "Languages", count: draft.languages.length },
@@ -170,6 +179,14 @@ export function ProfileView({
             <ExperienceSection
               items={draft.experiences}
               onChange={(experiences) => updateDraft((p) => ({ ...p, experiences }))}
+            />
+          )}
+          {activeTab === "custom" && (
+            <CustomSectionsSection
+              sections={customSections}
+              onChange={(nextCustom) =>
+                updateDraft((p) => ({ ...p, customSections: nextCustom }))
+              }
             />
           )}
           {activeTab === "education" && (
