@@ -1,4 +1,7 @@
-use crate::domain::cv::{CvDocument, TailoredEducation, TailoredExperience, TailoredLanguage, TailoredSkill};
+use crate::domain::cv::{
+    CvDocument, TailoredCustomSection, TailoredEducation, TailoredExperience, TailoredLanguage,
+    TailoredSkill,
+};
 use crate::domain::settings::PageSize;
 use crate::domain::template::{
     hex_to_rgb_f32, sanitize_template_style, CvSectionKey, CvTemplateStyle, DensityPreset,
@@ -223,7 +226,7 @@ pub fn render_styled_cv_pdf(
                 draw_sidebar_contact(&mut canvas, &ctx, cv, &mut sidebar_col);
             }
 
-            // Partition ordered sections cleanly: Skills & Languages in sidebar; Summary, Experience, Education in main.
+            // Partition ordered sections cleanly: Skills & Languages in sidebar; Summary, Experience, CustomSections, Education in main.
             for section in &style.section_order {
                 match section {
                     CvSectionKey::Skills | CvSectionKey::Languages => {
@@ -231,6 +234,7 @@ pub fn render_styled_cv_pdf(
                     }
                     CvSectionKey::Summary
                     | CvSectionKey::Experience
+                    | CvSectionKey::CustomSections
                     | CvSectionKey::Education => {
                         draw_section(&mut canvas, &ctx, cv, &mut main_col, *section, false);
                     }
@@ -709,6 +713,15 @@ fn draw_section(
                 draw_experience_entries(canvas, ctx, col, &active);
             }
         }
+        CvSectionKey::CustomSections => {
+            for custom in cv.custom_sections.iter().filter(|s| s.included) {
+                let active_items: Vec<_> = custom.items.iter().filter(|i| i.included).collect();
+                if !active_items.is_empty() && !custom.title.trim().is_empty() {
+                    draw_section_heading(canvas, ctx, col, custom.title.trim(), in_sidebar);
+                    draw_custom_section_entries(canvas, ctx, col, custom);
+                }
+            }
+        }
         CvSectionKey::Education => {
             let active: Vec<&TailoredEducation> =
                 cv.education.iter().filter(|e| e.included).collect();
@@ -904,6 +917,72 @@ fn draw_experience_entries(
         col.cursor_y -= 0.7 * ctx.density_scale;
 
         for bullet in &exp.highlights {
+            if !bullet.trim().is_empty() {
+                draw_bullet(canvas, ctx, col, bullet.trim());
+            }
+        }
+    }
+}
+
+fn draw_custom_section_entries(
+    canvas: &mut StyledPdfCanvas,
+    ctx: &RenderContext<'_>,
+    col: &mut ColumnCursor,
+    section: &TailoredCustomSection,
+) {
+    let title_pt = (ctx.body_pt + 0.5).min(11.4);
+    let title_lh = (title_pt * MM_PER_PT * 1.32).max(4.1);
+    let meta_pt = (ctx.body_pt - 0.5).max(8.0);
+    let meta_lh = (meta_pt * MM_PER_PT * 1.35).max(3.9);
+
+    let active_items: Vec<_> = section.items.iter().filter(|i| i.included).collect();
+    for (idx, item) in active_items.iter().enumerate() {
+        if idx > 0 {
+            col.cursor_y -= 2.6 * ctx.density_scale;
+        }
+        col.ensure_space(canvas, 14.0);
+
+        let date_range =
+            format_date_range(&item.start_date, item.end_date.as_deref(), item.current);
+        draw_left_right_row(
+            canvas,
+            col,
+            &item.title,
+            title_pt,
+            title_lh,
+            ctx.body_font,
+            FontStyle::Bold,
+            ctx.palette.ink_primary,
+            &date_range,
+            meta_pt,
+            ctx.body_font,
+            FontStyle::Regular,
+            ctx.palette.ink_muted,
+        );
+
+        let meta_parts: Vec<&str> = [
+            item.subtitle.trim(),
+            item.location.trim(),
+            item.url.trim(),
+        ]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect();
+        if !meta_parts.is_empty() {
+            draw_wrapped_text(
+                canvas,
+                col,
+                &meta_parts.join("  ·  "),
+                meta_pt,
+                meta_lh,
+                ctx.body_font,
+                FontStyle::Italic,
+                ctx.palette.ink_muted,
+            );
+        }
+        col.cursor_y -= 0.6 * ctx.density_scale;
+
+        for bullet in &item.highlights {
             if !bullet.trim().is_empty() {
                 draw_bullet(canvas, ctx, col, bullet.trim());
             }
@@ -1792,6 +1871,25 @@ mod tests {
                     included: true,
                 },
             ],
+            custom_sections: vec![TailoredCustomSection {
+                source_id: "sec-oss".into(),
+                title: "Open Source".into(),
+                items: vec![crate::domain::cv::TailoredCustomSectionItem {
+                    source_id: "oss-1".into(),
+                    title: "Paperpuff".into(),
+                    subtitle: "Creator & Maintainer".into(),
+                    location: String::new(),
+                    url: "github.com/vmiguellima/paperpuff".into(),
+                    start_date: "2026-01".into(),
+                    end_date: None,
+                    current: true,
+                    highlights: vec![
+                        "Built a local-first AI CV tailoring desktop app with declarative PDF rendering.".into(),
+                    ],
+                    included: true,
+                }],
+                included: true,
+            }],
         }
     }
 

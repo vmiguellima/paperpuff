@@ -66,6 +66,43 @@ pub struct LanguageItem {
     pub proficiency: String,
 }
 
+/// Entry inside a user-defined custom CV section (e.g., open-source project, publication,
+/// certification, talk, volunteering role, or award).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomSectionItem {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub start_date: String,
+    #[serde(default)]
+    pub end_date: Option<String>,
+    #[serde(default)]
+    pub current: bool,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+    #[serde(default)]
+    pub technologies: Vec<String>,
+}
+
+/// User-defined custom CV section (e.g., "Open Source", "Projects", "Publications").
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomSection {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub items: Vec<CustomSectionItem>,
+}
+
 /// Complete master profile - the single source of truth for factual CV generation.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +113,8 @@ pub struct UserProfile {
     pub education: Vec<EducationItem>,
     pub skills: Vec<SkillItem>,
     pub languages: Vec<LanguageItem>,
+    #[serde(default)]
+    pub custom_sections: Vec<CustomSection>,
     pub updated_at: String,
 }
 
@@ -161,6 +200,39 @@ impl UserProfile {
             lang.name = lang.name.trim().to_string();
             lang.proficiency = lang.proficiency.trim().to_string();
         }
+
+        for section in &mut self.custom_sections {
+            section.title = section.title.trim().to_string();
+            for item in &mut section.items {
+                item.title = item.title.trim().to_string();
+                item.subtitle = item.subtitle.trim().to_string();
+                item.location = item.location.trim().to_string();
+                item.url = item.url.trim().to_string();
+                item.start_date = item.start_date.trim().to_string();
+                item.end_date = if item.current {
+                    None
+                } else {
+                    item.end_date
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string)
+                };
+                item.summary = item.summary.trim().to_string();
+                item.highlights = item
+                    .highlights
+                    .iter()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                item.technologies = item
+                    .technologies
+                    .iter()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
+        }
     }
 
     pub fn validate(&self) -> AppResult<()> {
@@ -200,6 +272,31 @@ impl UserProfile {
                 ));
             }
         }
+        for section in &self.custom_sections {
+            if section.id.trim().is_empty() {
+                return Err(AppError::Validation(
+                    "Each custom section must have an ID.".into(),
+                ));
+            }
+            if section.title.trim().is_empty() {
+                return Err(AppError::Validation(
+                    "Each custom section requires a section title.".into(),
+                ));
+            }
+            for item in &section.items {
+                if item.id.trim().is_empty() {
+                    return Err(AppError::Validation(
+                        "Each custom section item must have an ID.".into(),
+                    ));
+                }
+                if item.title.trim().is_empty() {
+                    return Err(AppError::Validation(format!(
+                        "Each entry in '{}' requires a title.",
+                        section.title
+                    )));
+                }
+            }
+        }
         Ok(())
     }
 
@@ -209,5 +306,6 @@ impl UserProfile {
             || !self.education.is_empty()
             || !self.skills.is_empty()
             || !self.languages.is_empty()
+            || self.custom_sections.iter().any(|s| !s.items.is_empty())
     }
 }

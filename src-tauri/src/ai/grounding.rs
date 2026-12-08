@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ai::provider::RawTailoredCvOutput;
 use crate::domain::cv::{
-    CvDocument, GroundingReport, TailoredEducation, TailoredExperience, TailoredLanguage,
-    TailoredSkill,
+    CvDocument, GroundingReport, TailoredCustomSection, TailoredCustomSectionItem,
+    TailoredEducation, TailoredExperience, TailoredLanguage, TailoredSkill,
 };
 use crate::domain::job::JobPosting;
 use crate::domain::profile::UserProfile;
@@ -291,6 +291,165 @@ pub fn ground_tailored_cv(
         }
     }
 
+    // 5. Anchor custom sections and items strictly to profile.custom_sections by ID.
+    let section_by_id: HashMap<&str, _> = profile
+        .custom_sections
+        .iter()
+        .map(|s| (s.id.as_str(), s))
+        .collect();
+    let mut seen_section_ids: HashSet<String> = HashSet::new();
+    let mut custom_sections: Vec<TailoredCustomSection> = Vec::new();
+
+    for candidate_sec in raw.custom_sections {
+        let Some(source_sec) = section_by_id.get(candidate_sec.source_id.as_str()) else {
+            integrity_notes.push(format!(
+                "Removed unverified custom section reference '{}' not found in your saved profile.",
+                candidate_sec.source_id
+            ));
+            continue;
+        };
+
+        if !seen_section_ids.insert(source_sec.id.clone()) {
+            continue;
+        }
+
+        let item_by_id: HashMap<&str, _> = source_sec
+            .items
+            .iter()
+            .map(|item| (item.id.as_str(), item))
+            .collect();
+        let mut seen_item_ids: HashSet<String> = HashSet::new();
+        let mut items: Vec<TailoredCustomSectionItem> = Vec::new();
+
+        for candidate_item in candidate_sec.items {
+            let Some(source_item) = item_by_id.get(candidate_item.source_id.as_str()) else {
+                integrity_notes.push(format!(
+                    "Removed unverified item reference '{}' in '{}' not found in your saved profile.",
+                    candidate_item.source_id, source_sec.title
+                ));
+                continue;
+            };
+
+            if !seen_item_ids.insert(source_item.id.clone()) {
+                continue;
+            }
+
+            let cleaned_highlights: Vec<String> = candidate_item
+                .highlights
+                .into_iter()
+                .map(|h| h.trim().to_string())
+                .filter(|h| !h.is_empty())
+                .collect();
+
+            let highlights = if !cleaned_highlights.is_empty() {
+                cleaned_highlights
+            } else if !source_item.highlights.is_empty() {
+                source_item.highlights.clone()
+            } else if !source_item.summary.trim().is_empty() {
+                vec![source_item.summary.clone()]
+            } else {
+                Vec::new()
+            };
+
+            if candidate_sec.included && candidate_item.included {
+                verified_source_count += 1;
+            }
+
+            items.push(TailoredCustomSectionItem {
+                source_id: source_item.id.clone(),
+                title: source_item.title.clone(),
+                subtitle: source_item.subtitle.clone(),
+                location: source_item.location.clone(),
+                url: source_item.url.clone(),
+                start_date: source_item.start_date.clone(),
+                end_date: source_item.end_date.clone(),
+                current: source_item.current,
+                highlights,
+                included: candidate_item.included,
+            });
+        }
+
+        // Preserve any saved items in this section omitted by the provider as toggleable.
+        let any_included_item = items.iter().any(|i| i.included);
+        for source_item in &source_sec.items {
+            if !seen_item_ids.contains(&source_item.id) {
+                let include_fallback = candidate_sec.included && !any_included_item;
+                if include_fallback {
+                    verified_source_count += 1;
+                }
+                let highlights = if !source_item.highlights.is_empty() {
+                    source_item.highlights.clone()
+                } else if !source_item.summary.trim().is_empty() {
+                    vec![source_item.summary.clone()]
+                } else {
+                    Vec::new()
+                };
+                items.push(TailoredCustomSectionItem {
+                    source_id: source_item.id.clone(),
+                    title: source_item.title.clone(),
+                    subtitle: source_item.subtitle.clone(),
+                    location: source_item.location.clone(),
+                    url: source_item.url.clone(),
+                    start_date: source_item.start_date.clone(),
+                    end_date: source_item.end_date.clone(),
+                    current: source_item.current,
+                    highlights,
+                    included: include_fallback,
+                });
+            }
+        }
+
+        custom_sections.push(TailoredCustomSection {
+            source_id: source_sec.id.clone(),
+            title: source_sec.title.clone(),
+            items,
+            included: candidate_sec.included,
+        });
+    }
+
+    // Preserve any saved custom sections omitted by the provider (included as fallback if provider returned none).
+    let any_included_custom = custom_sections.iter().any(|s| s.included);
+    for source_sec in &profile.custom_sections {
+        if !seen_section_ids.contains(&source_sec.id) {
+            let include_fallback = !any_included_custom && !source_sec.items.is_empty();
+            let items: Vec<TailoredCustomSectionItem> = source_sec
+                .items
+                .iter()
+                .map(|source_item| {
+                    if include_fallback {
+                        verified_source_count += 1;
+                    }
+                    let highlights = if !source_item.highlights.is_empty() {
+                        source_item.highlights.clone()
+                    } else if !source_item.summary.trim().is_empty() {
+                        vec![source_item.summary.clone()]
+                    } else {
+                        Vec::new()
+                    };
+                    TailoredCustomSectionItem {
+                        source_id: source_item.id.clone(),
+                        title: source_item.title.clone(),
+                        subtitle: source_item.subtitle.clone(),
+                        location: source_item.location.clone(),
+                        url: source_item.url.clone(),
+                        start_date: source_item.start_date.clone(),
+                        end_date: source_item.end_date.clone(),
+                        current: source_item.current,
+                        highlights,
+                        included: include_fallback,
+                    }
+                })
+                .collect();
+
+            custom_sections.push(TailoredCustomSection {
+                source_id: source_sec.id.clone(),
+                title: source_sec.title.clone(),
+                items,
+                included: include_fallback,
+            });
+        }
+    }
+
     let target_role = if !raw.target_role.trim().is_empty() {
         raw.target_role.trim().to_string()
     } else if !profile.contact.headline.trim().is_empty() {
@@ -307,7 +466,7 @@ pub fn ground_tailored_cv(
 
     if integrity_notes.is_empty() {
         integrity_notes.push(
-            "All experiences, education, skills, and languages are anchored directly to your saved profile."
+            "All experiences, custom sections, education, skills, and languages are anchored directly to your saved profile."
                 .into(),
         );
     }
@@ -320,6 +479,7 @@ pub fn ground_tailored_cv(
         education,
         skills,
         languages,
+        custom_sections,
     };
 
     let report = GroundingReport {
@@ -345,9 +505,13 @@ fn clean_string_list(items: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::provider::{RawTailoredEducation, RawTailoredExperience};
+    use crate::ai::provider::{
+        RawTailoredCustomSection, RawTailoredCustomSectionItem, RawTailoredEducation,
+        RawTailoredExperience,
+    };
     use crate::domain::profile::{
-        ContactInfo, EducationItem, ExperienceItem, LanguageItem, SkillItem,
+        ContactInfo, CustomSection, CustomSectionItem, EducationItem, ExperienceItem, LanguageItem,
+        SkillItem,
     };
 
     fn sample_profile() -> UserProfile {
@@ -393,6 +557,25 @@ mod tests {
                 name: "English".into(),
                 proficiency: "Fluent".into(),
             }],
+            custom_sections: vec![CustomSection {
+                id: "sec-oss".into(),
+                title: "Open Source".into(),
+                items: vec![CustomSectionItem {
+                    id: "oss-paperpuff".into(),
+                    title: "Paperpuff".into(),
+                    subtitle: "Creator & Maintainer".into(),
+                    location: String::new(),
+                    url: "github.com/vmiguellima/paperpuff".into(),
+                    start_date: "2026-01".into(),
+                    end_date: None,
+                    current: true,
+                    summary: "Local-first CV tailoring desktop app built with Tauri, Rust, and React.".into(),
+                    highlights: vec![
+                        "Engineered encrypted local SQLite storage and zero-hallucination AI grounding.".into(),
+                    ],
+                    technologies: vec!["Rust".into(), "Tauri".into(), "React".into()],
+                }],
+            }],
             updated_at: "2026-12-05T00:00:00Z".into(),
         }
     }
@@ -433,6 +616,31 @@ mod tests {
                     included: true,
                 },
             ],
+            custom_sections: vec![
+                RawTailoredCustomSection {
+                    source_id: "sec-oss".into(),
+                    included: true,
+                    items: vec![
+                        RawTailoredCustomSectionItem {
+                            source_id: "oss-paperpuff".into(),
+                            highlights: vec![
+                                "Architected encrypted Rust/SQLite persistence and strict AI grounding for a local-first desktop app.".into(),
+                            ],
+                            included: true,
+                        },
+                        RawTailoredCustomSectionItem {
+                            source_id: "fake-oss-item".into(),
+                            highlights: vec!["Maintained Kubernetes core scheduler.".into()],
+                            included: true,
+                        },
+                    ],
+                },
+                RawTailoredCustomSection {
+                    source_id: "fake-section".into(),
+                    included: true,
+                    items: vec![],
+                },
+            ],
             selected_skill_ids: vec!["sk-1".into(), "Kubernetes".into(), "Go".into()],
             selected_language_ids: vec!["lang-1".into(), "Mandarin".into()],
             matched_strengths: vec!["Strong Rust production experience".into()],
@@ -455,6 +663,16 @@ mod tests {
         assert_eq!(cv.languages.len(), 1);
         assert_eq!(cv.languages[0].name, "English");
 
+        assert_eq!(cv.custom_sections.len(), 1);
+        assert_eq!(cv.custom_sections[0].title, "Open Source");
+        assert_eq!(cv.custom_sections[0].items.len(), 1);
+        assert_eq!(cv.custom_sections[0].items[0].title, "Paperpuff");
+        assert_eq!(
+            cv.custom_sections[0].items[0].url,
+            "github.com/vmiguellima/paperpuff"
+        );
+        assert!(cv.custom_sections[0].items[0].highlights[0].contains("encrypted Rust/SQLite"));
+
         // All fabrications were logged transparently
         assert!(report
             .integrity_notes
@@ -464,6 +682,14 @@ mod tests {
             .integrity_notes
             .iter()
             .any(|n| n.contains("fake-phd")));
+        assert!(report
+            .integrity_notes
+            .iter()
+            .any(|n| n.contains("fake-oss-item")));
+        assert!(report
+            .integrity_notes
+            .iter()
+            .any(|n| n.contains("fake-section")));
         assert!(report
             .integrity_notes
             .iter()

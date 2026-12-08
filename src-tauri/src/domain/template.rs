@@ -121,14 +121,16 @@ pub enum ParagraphAlignment {
 pub enum CvSectionKey {
     Summary,
     Experience,
+    CustomSections,
     Education,
     Skills,
     Languages,
 }
 
-pub const DEFAULT_SECTION_ORDER: [CvSectionKey; 5] = [
+pub const DEFAULT_SECTION_ORDER: [CvSectionKey; 6] = [
     CvSectionKey::Summary,
     CvSectionKey::Experience,
+    CvSectionKey::CustomSections,
     CvSectionKey::Education,
     CvSectionKey::Skills,
     CvSectionKey::Languages,
@@ -701,7 +703,7 @@ pub fn sanitize_template_style(input: &CvTemplateStyle) -> (CvTemplateStyle, Vec
         &mut adjustments,
     );
 
-    // 6. Normalize section_order to a complete, deduplicated permutation of all 5 CV sections.
+    // 6. Normalize section_order to a complete, deduplicated permutation of all 6 CV sections.
     let mut seen = HashSet::new();
     let mut normalized_order = Vec::with_capacity(DEFAULT_SECTION_ORDER.len());
     for key in &input.section_order {
@@ -770,7 +772,7 @@ mod tests {
         assert!(relative_luminance(parse_hex_rgb(&clean.palette.surface_tint).unwrap()) >= 0.80);
         assert_eq!(clean.typography.name_size_pt, 24.0);
         assert_eq!(clean.spacing.page_margin_mm, 12.0);
-        assert_eq!(clean.section_order.len(), 5);
+        assert_eq!(clean.section_order.len(), 6);
         assert_eq!(clean.section_order[0], CvSectionKey::Skills);
         assert!(!adjustments.is_empty());
     }

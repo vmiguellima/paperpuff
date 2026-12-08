@@ -1,5 +1,7 @@
 import type {
   ContactInfo,
+  CustomSection,
+  CustomSectionItem,
   EducationItem,
   ExperienceItem,
   LanguageItem,
@@ -14,6 +16,7 @@ export interface ImportSelection {
   summary: boolean;
   experienceIds: string[];
   educationIds: string[];
+  customSectionIds: string[];
   skills: boolean;
   languages: boolean;
 }
@@ -23,6 +26,7 @@ export interface ImportApplyStats {
   summaryUpdated: boolean;
   experiencesAdded: number;
   educationAdded: number;
+  customSectionsAdded: number;
   skillsAdded: number;
   languagesAdded: number;
 }
@@ -38,7 +42,8 @@ export function hasAnyProfileData(profile: UserProfile): boolean {
     profile.experiences.length > 0 ||
     profile.education.length > 0 ||
     profile.skills.length > 0 ||
-    profile.languages.length > 0
+    profile.languages.length > 0 ||
+    (profile.customSections ?? []).some((s) => s.items.length > 0)
   );
 }
 
@@ -48,6 +53,7 @@ export function createDefaultSelection(imported: UserProfile): ImportSelection {
     summary: imported.summary.trim().length > 0,
     experienceIds: imported.experiences.map((e) => e.id),
     educationIds: imported.education.map((e) => e.id),
+    customSectionIds: (imported.customSections ?? []).map((s) => s.id),
     skills: imported.skills.length > 0,
     languages: imported.languages.length > 0,
   };
@@ -68,6 +74,7 @@ export function applyImportedProfile(
     summaryUpdated: false,
     experiencesAdded: 0,
     educationAdded: 0,
+    customSectionsAdded: 0,
     skillsAdded: 0,
     languagesAdded: 0,
   };
@@ -139,6 +146,41 @@ export function applyImportedProfile(
     stats.educationAdded = uniqueNew.length;
   }
 
+  // Custom sections
+  const existingCustom = existing.customSections ?? [];
+  const importedCustom = imported.customSections ?? [];
+  const chosenCustomIds = new Set(selection.customSectionIds ?? []);
+  const selectedCustom = importedCustom.filter((s) => chosenCustomIds.has(s.id));
+  let nextCustomSections: CustomSection[];
+  if (selectedCustom.length === 0) {
+    nextCustomSections = existingCustom;
+  } else if (mode === "replace") {
+    nextCustomSections = selectedCustom;
+    stats.customSectionsAdded = selectedCustom.reduce((sum, s) => sum + s.items.length, 0);
+  } else {
+    nextCustomSections = existingCustom.map((s) => ({ ...s, items: [...s.items] }));
+    for (const incomingSec of selectedCustom) {
+      const titleKey = incomingSec.title.trim().toLowerCase();
+      const match = nextCustomSections.find(
+        (s) => s.title.trim().toLowerCase() === titleKey
+      );
+      if (match) {
+        const existingItemKeys = new Set(match.items.map(customItemFingerprint));
+        const uniqueItems = incomingSec.items.filter((item) => {
+          const fp = customItemFingerprint(item);
+          if (existingItemKeys.has(fp)) return false;
+          existingItemKeys.add(fp);
+          return true;
+        });
+        match.items = [...uniqueItems, ...match.items];
+        stats.customSectionsAdded += uniqueItems.length;
+      } else {
+        nextCustomSections.push(incomingSec);
+        stats.customSectionsAdded += incomingSec.items.length;
+      }
+    }
+  }
+
   // Skills
   let nextSkills: SkillItem[];
   if (!selection.skills || imported.skills.length === 0) {
@@ -186,6 +228,7 @@ export function applyImportedProfile(
       education: nextEducation,
       skills: nextSkills,
       languages: nextLanguages,
+      customSections: nextCustomSections,
     },
     stats,
   };
@@ -198,6 +241,11 @@ export function formatImportToast(stats: ImportApplyStats): string {
   if (stats.experiencesAdded > 0) {
     parts.push(
       `${stats.experiencesAdded} ${stats.experiencesAdded === 1 ? "experience" : "experiences"}`
+    );
+  }
+  if (stats.customSectionsAdded > 0) {
+    parts.push(
+      `${stats.customSectionsAdded} custom ${stats.customSectionsAdded === 1 ? "entry" : "entries"}`
     );
   }
   if (stats.educationAdded > 0) {
@@ -225,6 +273,12 @@ function experienceFingerprint(exp: ExperienceItem): string {
 
 function educationFingerprint(edu: EducationItem): string {
   return [edu.degree, edu.institution, edu.startDate]
+    .map((s) => s.trim().toLowerCase())
+    .join("|");
+}
+
+function customItemFingerprint(item: CustomSectionItem): string {
+  return [item.title, item.subtitle, item.url, item.startDate]
     .map((s) => s.trim().toLowerCase())
     .join("|");
 }

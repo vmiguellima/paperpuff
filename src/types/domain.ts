@@ -57,6 +57,26 @@ export interface LanguageItem {
   proficiency: string;
 }
 
+export interface CustomSectionItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  location: string;
+  url: string;
+  startDate: string;
+  endDate: string | null;
+  current: boolean;
+  summary: string;
+  highlights: string[];
+  technologies: string[];
+}
+
+export interface CustomSection {
+  id: string;
+  title: string;
+  items: CustomSectionItem[];
+}
+
 export interface UserProfile {
   contact: ContactInfo;
   summary: string;
@@ -64,6 +84,7 @@ export interface UserProfile {
   education: EducationItem[];
   skills: SkillItem[];
   languages: LanguageItem[];
+  customSections?: CustomSection[];
   updatedAt: string;
 }
 
@@ -136,6 +157,26 @@ export interface TailoredLanguage {
   included: boolean;
 }
 
+export interface TailoredCustomSectionItem {
+  sourceId: string;
+  title: string;
+  subtitle: string;
+  location: string;
+  url: string;
+  startDate: string;
+  endDate: string | null;
+  current: boolean;
+  highlights: string[];
+  included: boolean;
+}
+
+export interface TailoredCustomSection {
+  sourceId: string;
+  title: string;
+  items: TailoredCustomSectionItem[];
+  included: boolean;
+}
+
 export interface GroundingReport {
   matchedStrengths: string[];
   missingRequirements: string[];
@@ -151,6 +192,7 @@ export interface CvDocument {
   education: TailoredEducation[];
   skills: TailoredSkill[];
   languages: TailoredLanguage[];
+  customSections?: TailoredCustomSection[];
 }
 
 export interface CvLayoutMeta {
@@ -177,6 +219,7 @@ export type ParagraphAlignment = "left" | "center" | "right" | "justify";
 export type CvSectionKey =
   | "summary"
   | "experience"
+  | "custom-sections"
   | "education"
   | "skills"
   | "languages";
@@ -432,6 +475,7 @@ export function createEmptyProfile(): UserProfile {
     education: [],
     skills: [],
     languages: [],
+    customSections: [],
     updatedAt: "",
   };
 }

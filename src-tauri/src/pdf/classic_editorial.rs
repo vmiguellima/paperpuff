@@ -503,6 +503,67 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
             }
         }
 
+        // Custom Sections (e.g., Open Source, Projects, Publications, Certifications)
+        for section in cv.custom_sections.iter().filter(|s| s.included) {
+            let active_items: Vec<_> = section.items.iter().filter(|i| i.included).collect();
+            if active_items.is_empty() || section.title.trim().is_empty() {
+                continue;
+            }
+            canvas.draw_section_heading(section.title.trim());
+            for (idx, item) in active_items.iter().enumerate() {
+                if idx > 0 {
+                    canvas.cursor_y -= 2.6;
+                }
+                canvas.ensure_space(14.0);
+
+                let date_range =
+                    format_date_range(&item.start_date, item.end_date.as_deref(), item.current);
+                canvas.draw_left_right_row(
+                    &item.title,
+                    TextStyle {
+                        size_pt: 9.8,
+                        line_height_mm: 4.5,
+                        font: FontStyle::Bold,
+                        rgb: ink_primary,
+                    },
+                    &date_range,
+                    TextStyle {
+                        size_pt: 8.6,
+                        line_height_mm: 4.5,
+                        font: FontStyle::Regular,
+                        rgb: ink_muted,
+                    },
+                );
+
+                let meta_parts: Vec<&str> = [
+                    item.subtitle.trim(),
+                    item.location.trim(),
+                    item.url.trim(),
+                ]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect();
+                if !meta_parts.is_empty() {
+                    canvas.draw_wrapped_paragraph(
+                        &meta_parts.join("  ·  "),
+                        TextStyle {
+                            size_pt: 9.0,
+                            line_height_mm: 4.3,
+                            font: FontStyle::Italic,
+                            rgb: ink_secondary,
+                        },
+                    );
+                }
+                canvas.cursor_y -= 0.6;
+
+                for bullet in &item.highlights {
+                    if !bullet.trim().is_empty() {
+                        canvas.draw_bullet(bullet.trim(), 9.1, 4.5);
+                    }
+                }
+            }
+        }
+
         // Education
         let active_education: Vec<_> = cv.education.iter().filter(|e| e.included).collect();
         if !active_education.is_empty() {
@@ -720,6 +781,25 @@ mod tests {
                     included: true,
                 },
             ],
+            custom_sections: vec![crate::domain::cv::TailoredCustomSection {
+                source_id: "sec-oss".into(),
+                title: "Open Source".into(),
+                items: vec![crate::domain::cv::TailoredCustomSectionItem {
+                    source_id: "oss-1".into(),
+                    title: "Paperpuff".into(),
+                    subtitle: "Creator & Maintainer".into(),
+                    location: String::new(),
+                    url: "github.com/vmiguellima/paperpuff".into(),
+                    start_date: "2026-01".into(),
+                    end_date: None,
+                    current: true,
+                    highlights: vec![
+                        "Built a local-first AI CV tailoring desktop app in Rust, Tauri, and React.".into(),
+                    ],
+                    included: true,
+                }],
+                included: true,
+            }],
         };
 
         let renderer = ClassicEditorialPdfRenderer::new();

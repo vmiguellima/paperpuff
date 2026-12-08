@@ -55,6 +55,40 @@ pub struct TailoredLanguage {
     pub included: bool,
 }
 
+/// Tailored entry inside a custom CV section, anchored to a verified profile item ID.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TailoredCustomSectionItem {
+    pub source_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub start_date: String,
+    #[serde(default)]
+    pub end_date: Option<String>,
+    #[serde(default)]
+    pub current: bool,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+    pub included: bool,
+}
+
+/// Tailored custom CV section anchored to a verified profile custom section ID.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TailoredCustomSection {
+    pub source_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub items: Vec<TailoredCustomSectionItem>,
+    pub included: bool,
+}
+
 /// Grounding audit report proving that no qualifications or experience were invented.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +114,8 @@ pub struct CvDocument {
     pub education: Vec<TailoredEducation>,
     pub skills: Vec<TailoredSkill>,
     pub languages: Vec<TailoredLanguage>,
+    #[serde(default)]
+    pub custom_sections: Vec<TailoredCustomSection>,
 }
 
 /// Metadata describing an available CV layout (shared between backend PDF renderer & frontend preview).

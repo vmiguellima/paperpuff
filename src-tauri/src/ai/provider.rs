@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use crate::domain::job::JobPosting;
 use crate::domain::profile::{
-    ContactInfo, EducationItem, ExperienceItem, LanguageItem, SkillItem, UserProfile,
+    ContactInfo, CustomSection, CustomSectionItem, EducationItem, ExperienceItem, LanguageItem,
+    SkillItem, UserProfile,
 };
 use crate::domain::settings::{ProviderAuthMethod, ProviderMetadata};
 use crate::domain::template::CvTemplateStyle;
@@ -148,6 +149,40 @@ pub struct RawExtractedLanguage {
     pub proficiency: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawExtractedCustomSectionItem {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub start_date: String,
+    #[serde(default)]
+    pub end_date: Option<String>,
+    #[serde(default)]
+    pub current: bool,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+    #[serde(default)]
+    pub technologies: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawExtractedCustomSection {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub items: Vec<RawExtractedCustomSectionItem>,
+}
+
 /// Structured profile parsed from an existing CV before final review/save.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -164,6 +199,8 @@ pub struct RawExtractedProfile {
     pub skills: Vec<RawExtractedSkill>,
     #[serde(default)]
     pub languages: Vec<RawExtractedLanguage>,
+    #[serde(default)]
+    pub custom_sections: Vec<RawExtractedCustomSection>,
 }
 
 impl RawExtractedProfile {
@@ -292,6 +329,75 @@ impl RawExtractedProfile {
             })
             .collect();
 
+        let custom_sections: Vec<CustomSection> = self
+            .custom_sections
+            .into_iter()
+            .filter_map(|sec| {
+                let sec_title = sec.title.trim().to_string();
+                let items: Vec<CustomSectionItem> = sec
+                    .items
+                    .into_iter()
+                    .filter(|item| {
+                        !item.title.trim().is_empty()
+                            || !item.summary.trim().is_empty()
+                            || item.highlights.iter().any(|h| !h.trim().is_empty())
+                    })
+                    .map(|item| {
+                        let is_current = item.current
+                            || item
+                                .end_date
+                                .as_deref()
+                                .is_some_and(|s| s.trim().eq_ignore_ascii_case("present"));
+                        CustomSectionItem {
+                            id: Uuid::new_v4().to_string(),
+                            title: if item.title.trim().is_empty() {
+                                "Entry".to_string()
+                            } else {
+                                item.title.trim().to_string()
+                            },
+                            subtitle: item.subtitle.trim().to_string(),
+                            location: item.location.trim().to_string(),
+                            url: item.url.trim().to_string(),
+                            start_date: item.start_date.trim().to_string(),
+                            end_date: if is_current {
+                                None
+                            } else {
+                                item.end_date
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("present"))
+                                    .map(ToString::to_string)
+                            },
+                            current: is_current,
+                            summary: item.summary.trim().to_string(),
+                            highlights: item
+                                .highlights
+                                .into_iter()
+                                .map(|h| h.trim().to_string())
+                                .filter(|h| !h.is_empty())
+                                .collect(),
+                            technologies: item
+                                .technologies
+                                .into_iter()
+                                .map(|t| t.trim().to_string())
+                                .filter(|t| !t.is_empty())
+                                .collect(),
+                        }
+                    })
+                    .collect();
+
+                if sec_title.is_empty() || items.is_empty() {
+                    None
+                } else {
+                    Some(CustomSection {
+                        id: Uuid::new_v4().to_string(),
+                        title: sec_title,
+                        items,
+                    })
+                }
+            })
+            .collect();
+
         let mut profile = UserProfile {
             contact: ContactInfo {
                 full_name: self.contact.full_name,
@@ -308,6 +414,7 @@ impl RawExtractedProfile {
             education,
             skills,
             languages,
+            custom_sections,
             updated_at: String::new(),
         };
         profile.sanitize();
@@ -337,6 +444,28 @@ pub struct RawTailoredEducation {
     pub included: bool,
 }
 
+/// Raw ungrounded custom section item returned by an AI provider before strict profile anchoring.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTailoredCustomSectionItem {
+    pub source_id: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+    #[serde(default = "default_true")]
+    pub included: bool,
+}
+
+/// Raw ungrounded custom section returned by an AI provider before strict profile anchoring.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTailoredCustomSection {
+    pub source_id: String,
+    #[serde(default)]
+    pub items: Vec<RawTailoredCustomSectionItem>,
+    #[serde(default = "default_true")]
+    pub included: bool,
+}
+
 /// Raw structured tailoring output produced by an AI provider.
 /// Always validated and anchored against `UserProfile` via `ground_tailored_cv`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -350,6 +479,8 @@ pub struct RawTailoredCvOutput {
     pub experiences: Vec<RawTailoredExperience>,
     #[serde(default)]
     pub education: Vec<RawTailoredEducation>,
+    #[serde(default)]
+    pub custom_sections: Vec<RawTailoredCustomSection>,
     #[serde(default)]
     pub selected_skill_ids: Vec<String>,
     #[serde(default)]

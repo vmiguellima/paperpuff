@@ -4,7 +4,8 @@ use async_trait::async_trait;
 
 use crate::ai::provider::{
     AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, RawTailoredEducation,
+    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCustomSection,
+    RawTailoredCustomSectionItem, RawTailoredCvOutput, RawTailoredEducation,
     RawTailoredExperience, TailorCvInput, TemplateGenerationInput,
 };
 use crate::domain::job::{JobPosting, JobSkillPriority, JobSkillRequirement};
@@ -232,6 +233,62 @@ impl AiProvider for LocalExtractiveProvider {
             })
             .collect();
 
+        // Score and order items and highlights within each custom section.
+        let custom_sections: Vec<RawTailoredCustomSection> = input
+            .profile
+            .custom_sections
+            .iter()
+            .map(|section| {
+                let mut scored_items: Vec<(usize, RawTailoredCustomSectionItem)> = section
+                    .items
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, item)| {
+                        let mut highlights = if !item.highlights.is_empty() {
+                            item.highlights.clone()
+                        } else if !item.summary.trim().is_empty() {
+                            vec![item.summary.clone()]
+                        } else {
+                            Vec::new()
+                        };
+
+                        highlights.sort_by(|a, b| {
+                            let sb = overlap_score(b, &job_tokens);
+                            let sa = overlap_score(a, &job_tokens);
+                            sb.cmp(&sa)
+                        });
+
+                        let item_text = format!(
+                            "{} {} {} {} {}",
+                            item.title,
+                            item.subtitle,
+                            item.summary,
+                            item.highlights.join(" "),
+                            item.technologies.join(" ")
+                        );
+                        let score = overlap_score(&item_text, &job_tokens);
+                        (
+                            score * 100 + (100usize.saturating_sub(idx)),
+                            RawTailoredCustomSectionItem {
+                                source_id: item.id.clone(),
+                                highlights,
+                                included: true,
+                            },
+                        )
+                    })
+                    .collect();
+
+                scored_items.sort_by_key(|a| std::cmp::Reverse(a.0));
+                let items = scored_items.into_iter().map(|(_, i)| i).collect();
+
+                RawTailoredCustomSection {
+                    source_id: section.id.clone(),
+                    items,
+                    included: !section.items.is_empty(),
+                }
+            })
+            .collect();
+
         // Score skills by direct appearance in the job corpus.
         let job_lower = job_corpus.to_ascii_lowercase();
         let mut matched_skills: Vec<(usize, String, String)> = input
@@ -287,6 +344,7 @@ impl AiProvider for LocalExtractiveProvider {
             summary: input.profile.summary.clone(),
             experiences,
             education,
+            custom_sections,
             selected_skill_ids,
             selected_language_ids,
             matched_strengths,
@@ -474,6 +532,7 @@ fn synthesize_template_offline(input: &TemplateGenerationInput) -> RawGeneratedT
             CvSectionKey::Summary,
             CvSectionKey::Skills,
             CvSectionKey::Experience,
+            CvSectionKey::CustomSections,
             CvSectionKey::Education,
             CvSectionKey::Languages,
         ];
@@ -482,6 +541,7 @@ fn synthesize_template_offline(input: &TemplateGenerationInput) -> RawGeneratedT
             CvSectionKey::Summary,
             CvSectionKey::Education,
             CvSectionKey::Experience,
+            CvSectionKey::CustomSections,
             CvSectionKey::Skills,
             CvSectionKey::Languages,
         ];
@@ -545,6 +605,16 @@ fn build_profile_corpus(profile: &crate::domain::profile::UserProfile) -> String
         parts.push(edu.degree.clone());
         parts.push(edu.field_of_study.clone());
         parts.extend(edu.highlights.clone());
+    }
+    for section in &profile.custom_sections {
+        parts.push(section.title.clone());
+        for item in &section.items {
+            parts.push(item.title.clone());
+            parts.push(item.subtitle.clone());
+            parts.push(item.summary.clone());
+            parts.extend(item.highlights.clone());
+            parts.extend(item.technologies.clone());
+        }
     }
     for skill in &profile.skills {
         parts.push(skill.name.clone());

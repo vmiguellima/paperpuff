@@ -11,7 +11,16 @@ function formatDateRange(start: string, end: string | null, current: boolean): s
 }
 
 export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
-  const { contact, targetRole, summary, experiences, education, skills, languages } = document;
+  const {
+    contact,
+    targetRole,
+    summary,
+    experiences,
+    education,
+    skills,
+    languages,
+    customSections = [],
+  } = document;
 
   const contactItems = [
     contact.location,
@@ -25,6 +34,10 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
     .filter(Boolean);
 
   const visibleExperiences = experiences.filter((e) => e.included);
+  const visibleCustomSections = customSections
+    .filter((s) => s.included && s.title.trim())
+    .map((s) => ({ ...s, items: s.items.filter((i) => i.included) }))
+    .filter((s) => s.items.length > 0);
   const visibleEducation = education.filter((e) => e.included);
   const visibleSkills = skills.filter((s) => s.included);
   const visibleLanguages = languages.filter((l) => l.included);
@@ -97,6 +110,41 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
           })}
         </section>
       )}
+
+      {visibleCustomSections.map((section) => (
+        <section
+          key={section.sourceId}
+          className="ce-section"
+          aria-label={section.title.trim()}
+        >
+          <h2 className="ce-section-title">{section.title.trim()}</h2>
+          {section.items.map((item) => {
+            const dates = formatDateRange(item.startDate, item.endDate, item.current);
+            const metaParts = [item.subtitle, item.location, item.url]
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const bullets = item.highlights.filter((h) => h.trim());
+            return (
+              <div key={item.sourceId} className="ce-entry">
+                <div className="ce-entry-top">
+                  <div className="ce-entry-role">{item.title}</div>
+                  {dates && <div className="ce-entry-dates">{dates}</div>}
+                </div>
+                {metaParts.length > 0 && (
+                  <div className="ce-entry-org">{metaParts.join(" · ")}</div>
+                )}
+                {bullets.length > 0 && (
+                  <ul className="ce-bullets">
+                    {bullets.map((bullet, idx) => (
+                      <li key={idx}>{bullet}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      ))}
 
       {visibleEducation.length > 0 && (
         <section className="ce-section" aria-label="Education">

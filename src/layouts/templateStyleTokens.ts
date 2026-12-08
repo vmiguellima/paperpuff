@@ -10,6 +10,7 @@ import type {
 export const DEFAULT_SECTION_ORDER: CvSectionKey[] = [
   "summary",
   "experience",
+  "custom-sections",
   "education",
   "skills",
   "languages",

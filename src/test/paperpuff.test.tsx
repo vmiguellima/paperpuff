@@ -503,7 +503,14 @@ describe("Modern Executive Layout, Declarative Custom Templates & AI Template St
     fireEvent.click(screen.getByRole("button", { name: "Move Work Experience up" }));
     expect(onStyleChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        sectionOrder: ["experience", "summary", "education", "skills", "languages"],
+        sectionOrder: [
+          "experience",
+          "summary",
+          "custom-sections",
+          "education",
+          "skills",
+          "languages",
+        ],
       })
     );
   });
@@ -993,6 +1000,236 @@ describe("Guided Skill Check-In (Missing Vacancy Skills)", () => {
     expect(screen.queryByText("Quick Skill Check-In")).not.toBeInTheDocument();
 
     extractSpy.mockRestore();
+  });
+});
+
+import { ProfileView } from "../features/profile/ProfileView";
+
+describe("Custom CV Sections (Open Source, Projects, & User-Defined Sections)", () => {
+  const cvWithCustomSections: CvDocument = {
+    ...sampleCv,
+    customSections: [
+      {
+        sourceId: "sec-oss",
+        title: "Open Source",
+        included: true,
+        items: [
+          {
+            sourceId: "oss-paperpuff",
+            title: "Paperpuff",
+            subtitle: "Creator & Maintainer",
+            location: "",
+            url: "github.com/vmiguellima/paperpuff",
+            startDate: "2026-01",
+            endDate: null,
+            current: true,
+            highlights: [
+              "Built local-first AI CV tailoring app in Rust, Tauri, and React.",
+            ],
+            included: true,
+          },
+          {
+            sourceId: "oss-hidden",
+            title: "Archived Script",
+            subtitle: "",
+            location: "",
+            url: "",
+            startDate: "",
+            endDate: null,
+            current: false,
+            highlights: ["Old utility."],
+            included: false,
+          },
+        ],
+      },
+      {
+        sourceId: "sec-hidden",
+        title: "Volunteering",
+        included: false,
+        items: [
+          {
+            sourceId: "vol-1",
+            title: "Local Meetup",
+            subtitle: "Organizer",
+            location: "",
+            url: "",
+            startDate: "",
+            endDate: null,
+            current: false,
+            highlights: ["Organized monthly Rust talks."],
+            included: true,
+          },
+        ],
+      },
+    ],
+  };
+
+  it("lets users create an Open Source custom section in ProfileView and save it", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ProfileView
+        profile={createEmptyProfile()}
+        saving={false}
+        onSave={onSave}
+        onOpenImport={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: /Custom Sections/i }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Open Source" }));
+
+    fireEvent.change(screen.getByLabelText("Title / Project name"), {
+      target: { value: "Paperpuff" },
+    });
+    fireEvent.change(screen.getByLabelText("Role / Subtitle (optional)"), {
+      target: { value: "Creator & Maintainer" },
+    });
+    fireEvent.change(screen.getByLabelText("Link / URL (optional)"), {
+      target: { value: "github.com/vmiguellima/paperpuff" },
+    });
+    fireEvent.change(screen.getByLabelText("Paperpuff highlight 1"), {
+      target: { value: "Engineered local-first AI CV tailoring with Rust and React." },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    await screen.findByRole("button", { name: "Save profile" });
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customSections: [
+          expect.objectContaining({
+            title: "Open Source",
+            items: [
+              expect.objectContaining({
+                title: "Paperpuff",
+                subtitle: "Creator & Maintainer",
+                url: "github.com/vmiguellima/paperpuff",
+                highlights: [
+                  "Engineered local-first AI CV tailoring with Rust and React.",
+                ],
+              }),
+            ],
+          }),
+        ],
+      })
+    );
+  });
+
+  it("renders included custom sections and hides excluded sections/items in both built-in layouts", () => {
+    const { unmount } = render(
+      <ClassicEditorialLayout document={cvWithCustomSections} pageSize="a4" />
+    );
+    expect(screen.getByText("Open Source")).toBeInTheDocument();
+    expect(screen.getByText("Paperpuff")).toBeInTheDocument();
+    expect(screen.getByText(/Creator & Maintainer · github.com\/vmiguellima\/paperpuff/)).toBeInTheDocument();
+    expect(screen.queryByText("Archived Script")).not.toBeInTheDocument();
+    expect(screen.queryByText("Volunteering")).not.toBeInTheDocument();
+    unmount();
+
+    render(<ModernExecutiveLayout document={cvWithCustomSections} pageSize="a4" />);
+    expect(screen.getByText("Open Source")).toBeInTheDocument();
+    expect(screen.getByText("Paperpuff")).toBeInTheDocument();
+    expect(screen.queryByText("Archived Script")).not.toBeInTheDocument();
+    expect(screen.queryByText("Volunteering")).not.toBeInTheDocument();
+  });
+
+  it("supports toggling and editing custom section highlights in CvEditorPanel", () => {
+    const onChange = vi.fn();
+    render(<CvEditorPanel cv={cvWithCustomSections} onChange={onChange} />);
+
+    const bulletInput = screen.getByLabelText("Paperpuff bullet 1");
+    fireEvent.change(bulletInput, {
+      target: { value: "Rephrased highlight tailored to target vacancy." },
+    });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customSections: expect.arrayContaining([
+          expect.objectContaining({
+            sourceId: "sec-oss",
+            items: expect.arrayContaining([
+              expect.objectContaining({
+                sourceId: "oss-paperpuff",
+                highlights: ["Rephrased highlight tailored to target vacancy."],
+              }),
+            ]),
+          }),
+        ]),
+      })
+    );
+  });
+
+  it("merges imported custom sections without duplicating matching entries", () => {
+    const existing: UserProfile = {
+      ...createEmptyProfile(),
+      customSections: [
+        {
+          id: "sec-existing",
+          title: "Open Source",
+          items: [
+            {
+              id: "item-1",
+              title: "Paperpuff",
+              subtitle: "Creator",
+              location: "",
+              url: "github.com/vmiguellima/paperpuff",
+              startDate: "2026-01",
+              endDate: null,
+              current: true,
+              summary: "",
+              highlights: ["Existing highlight"],
+              technologies: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const imported: UserProfile = {
+      ...createEmptyProfile(),
+      customSections: [
+        {
+          id: "sec-imp-1",
+          title: "open source",
+          items: [
+            {
+              id: "imp-dup",
+              title: "Paperpuff",
+              subtitle: "Creator",
+              location: "",
+              url: "github.com/vmiguellima/paperpuff",
+              startDate: "2026-01",
+              endDate: null,
+              current: true,
+              summary: "",
+              highlights: ["Duplicate highlight"],
+              technologies: [],
+            },
+            {
+              id: "imp-new",
+              title: "CrateX",
+              subtitle: "Contributor",
+              location: "",
+              url: "github.com/example/cratex",
+              startDate: "2025-05",
+              endDate: null,
+              current: false,
+              summary: "",
+              highlights: ["Added async streaming support."],
+              technologies: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const selection = createDefaultSelection(imported);
+    const { profile, stats } = applyImportedProfile(existing, imported, selection, "merge");
+
+    expect(profile.customSections).toHaveLength(1);
+    expect(profile.customSections?.[0].items).toHaveLength(2);
+    expect(stats.customSectionsAdded).toBe(1);
+    expect(formatImportToast(stats)).toContain("1 custom entry");
   });
 });
 

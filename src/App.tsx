@@ -135,7 +135,8 @@ export function App() {
     profile.experiences.length > 0 ||
     profile.education.length > 0 ||
     profile.skills.length > 0 ||
-    profile.languages.length > 0;
+    profile.languages.length > 0 ||
+    (profile.customSections ?? []).some((s) => s.items.length > 0);
 
   const handleSaveProfile = async (next: UserProfile, customMessage?: string) => {
     setSavingProfile(true);

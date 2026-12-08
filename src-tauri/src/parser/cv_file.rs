@@ -336,6 +336,23 @@ mod tests {
                 included: true,
             }],
             languages: vec![],
+            custom_sections: vec![crate::domain::cv::TailoredCustomSection {
+                source_id: "sec-oss".into(),
+                title: "Open Source".into(),
+                items: vec![crate::domain::cv::TailoredCustomSectionItem {
+                    source_id: "oss-1".into(),
+                    title: "Paperpuff".into(),
+                    subtitle: "Creator".into(),
+                    location: String::new(),
+                    url: "github.com/vmiguellima/paperpuff".into(),
+                    start_date: "2026".into(),
+                    end_date: None,
+                    current: true,
+                    highlights: vec!["Built local-first AI CV tailoring app.".into()],
+                    included: true,
+                }],
+                included: true,
+            }],
         };
 
         let pdf_bytes = ClassicEditorialPdfRenderer::new()
@@ -345,6 +362,8 @@ mod tests {
         assert_eq!(parsed.format, "PDF");
         assert!(parsed.extracted_text.contains("Jonas Berg"));
         assert!(parsed.extracted_text.contains("Fjord Cloud"));
+        assert!(parsed.extracted_text.contains("OPEN SOURCE"));
+        assert!(parsed.extracted_text.contains("Paperpuff"));
     }
 
     #[test]

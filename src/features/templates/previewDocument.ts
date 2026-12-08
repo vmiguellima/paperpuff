@@ -70,6 +70,29 @@ const SAMPLE_PREVIEW_CV: CvDocument = {
     { sourceId: "sample-l-1", name: "Swedish", proficiency: "Native", included: true },
     { sourceId: "sample-l-2", name: "English", proficiency: "Fluent (C2)", included: true },
   ],
+  customSections: [
+    {
+      sourceId: "sample-sec-oss",
+      title: "Open Source",
+      included: true,
+      items: [
+        {
+          sourceId: "sample-oss-1",
+          title: "Paperpuff",
+          subtitle: "Creator & Maintainer",
+          location: "",
+          url: "github.com/vmiguellima/paperpuff",
+          startDate: "2026-01",
+          endDate: null,
+          current: true,
+          highlights: [
+            "Built a local-first AI CV tailoring desktop app in Rust, Tauri, and React with zero-hallucination grounding.",
+          ],
+          included: true,
+        },
+      ],
+    },
+  ],
 };
 
 /**
@@ -77,11 +100,13 @@ const SAMPLE_PREVIEW_CV: CvDocument = {
  * realistic sample CV when the profile has no entries yet.
  */
 export function buildPreviewCvDocument(profile: UserProfile): CvDocument {
+  const customSections = profile.customSections ?? [];
   const hasContent =
     Boolean(profile.contact.fullName.trim()) ||
     profile.experiences.length > 0 ||
     profile.education.length > 0 ||
-    profile.skills.length > 0;
+    profile.skills.length > 0 ||
+    customSections.some((s) => s.items.length > 0);
 
   if (!hasContent) {
     return SAMPLE_PREVIEW_CV;
@@ -130,6 +155,28 @@ export function buildPreviewCvDocument(profile: UserProfile): CvDocument {
       name: lang.name,
       proficiency: lang.proficiency,
       included: true,
+    })),
+    customSections: customSections.map((section) => ({
+      sourceId: section.id,
+      title: section.title,
+      included: true,
+      items: section.items.map((item) => ({
+        sourceId: item.id,
+        title: item.title,
+        subtitle: item.subtitle,
+        location: item.location,
+        url: item.url,
+        startDate: item.startDate,
+        endDate: item.endDate,
+        current: item.current,
+        highlights:
+          item.highlights.length > 0
+            ? item.highlights
+            : item.summary.trim()
+              ? [item.summary.trim()]
+              : [],
+        included: true,
+      })),
     })),
   };
 }

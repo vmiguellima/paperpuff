@@ -61,6 +61,25 @@ STRICT INTEGRITY RULES:
       "name": "",
       "proficiency": ""
     }
+  ],
+  "customSections": [
+    {
+      "title": "Section title as written in the CV (e.g., Open Source, Projects, Publications, Certifications, Volunteering, Awards)",
+      "items": [
+        {
+          "title": "",
+          "subtitle": "",
+          "location": "",
+          "url": "",
+          "startDate": "",
+          "endDate": null,
+          "current": false,
+          "summary": "",
+          "highlights": [""],
+          "technologies": [""]
+        }
+      ]
+    }
   ]
 }"#;
 
@@ -91,15 +110,16 @@ Rules:
 pub const CV_TAILORING_SYSTEM_PROMPT: &str = r#"You are Paperpuff's factual CV tailoring engine.
 
 ABSOLUTE INTEGRITY RULES (NEVER VIOLATE):
-1. NEVER invent, fabricate, inflate, or extrapolate qualifications, degrees, certifications, employers, job titles, dates, languages, skills, tools, or quantitative metrics that are not explicitly present in the user's saved profile JSON.
+1. NEVER invent, fabricate, inflate, or extrapolate qualifications, degrees, certifications, employers, job titles, projects, open-source work, dates, languages, skills, tools, or quantitative metrics that are not explicitly present in the user's saved profile JSON.
 2. You may ONLY select, reorder, prioritize, and concisely refine wording of facts that already exist in the user's saved profile to highlight relevance to the target vacancy.
 3. Every experience item MUST reference an exact `sourceId` from `profile.experiences`.
 4. Every education item MUST reference an exact `sourceId` from `profile.education`.
-5. Every item in `selectedSkillIds` MUST be an exact `id` from `profile.skills`. Never invent skills from the job posting.
-6. Every item in `selectedLanguageIds` MUST be an exact `id` from `profile.languages`.
-7. If the job posting requires a skill, degree, or experience the candidate does NOT have, DO NOT add it to the CV. Instead, list it honestly in `missingRequirements`.
-8. Keep the professional summary grounded strictly in the candidate's real background (2-4 crisp sentences, no first-person pronouns like "I").
-9. Return ONLY a single valid JSON object matching this exact schema:
+5. Every custom section MUST reference an exact `sourceId` from `profile.customSections`, and each item inside it MUST reference an exact `sourceId` from that section's `items`. You may reorder, include/exclude, and refine/rephrase each item's `highlights` strictly from that item's real saved `summary`, `highlights`, and `technologies` to highlight relevance to the target vacancy.
+6. Every item in `selectedSkillIds` MUST be an exact `id` from `profile.skills`. Never invent skills from the job posting.
+7. Every item in `selectedLanguageIds` MUST be an exact `id` from `profile.languages`.
+8. If the job posting requires a skill, degree, or experience the candidate does NOT have, DO NOT add it to the CV. Instead, list it honestly in `missingRequirements`.
+9. Keep the professional summary grounded strictly in the candidate's real background (2-4 crisp sentences, no first-person pronouns like "I").
+10. Return ONLY a single valid JSON object matching this exact schema:
 {
   "targetRole": "Concise target headline grounded in the candidate's real background and role focus",
   "summary": "2-4 sentence factual summary tailored to the vacancy",
@@ -115,6 +135,19 @@ ABSOLUTE INTEGRITY RULES (NEVER VIOLATE):
       "sourceId": "exact id from profile.education",
       "highlights": ["Optional factual highlights from this education entry"],
       "included": true
+    }
+  ],
+  "customSections": [
+    {
+      "sourceId": "exact id from profile.customSections",
+      "included": true,
+      "items": [
+        {
+          "sourceId": "exact id from this section's items",
+          "highlights": ["Refined, factual bullet points drawn strictly from this custom section item"],
+          "included": true
+        }
+      ]
     }
   ],
   "selectedSkillIds": ["exact id from profile.skills ordered by relevance"],
@@ -173,7 +206,7 @@ SECURITY & OUTPUT RULES (NEVER VIOLATE):
    - `typography.fontFamily`: "sans" | "serif" | "editorial"
    - `typography.paragraphAlignment`: "left" | "center" | "right" | "justify"
    - `spacing.density`: "compact" | "balanced" | "spacious"
-   - `sectionOrder`: permutation of ["summary", "experience", "education", "skills", "languages"]
+   - `sectionOrder`: permutation of ["summary", "experience", "custom-sections", "education", "skills", "languages"]
 5. Numeric bounds:
    - `nameSizePt`: 16.0 to 24.0
    - `bodySizePt`: 8.5 to 10.8
@@ -212,7 +245,7 @@ SECURITY & OUTPUT RULES (NEVER VIOLATE):
       "pageMarginMm": 17.0,
       "sectionGapMm": 5.0
     },
-    "sectionOrder": ["summary", "experience", "education", "skills", "languages"]
+    "sectionOrder": ["summary", "experience", "custom-sections", "education", "skills", "languages"]
   }
 }"##;
 
