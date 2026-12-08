@@ -12,6 +12,7 @@ import {
   CLASSIC_EDITORIAL_STYLE,
   cloneTemplateStyle,
   MODERN_EXECUTIVE_STYLE,
+  sanitizeParagraphAlignment,
 } from "../../layouts/templateStyleTokens";
 import { api, formatApiError } from "../../services/api";
 import type {
@@ -22,11 +23,16 @@ import type {
   GeneratedTemplatePreview,
   OAuthAccountStatus,
   PageSize,
+  ParagraphAlignment,
   ProviderConfig,
   ProviderMetadata,
   UserProfile,
 } from "../../types/domain";
 import { AiTemplateGeneratorPanel } from "./AiTemplateGeneratorPanel";
+import {
+  PARAGRAPH_ALIGNMENT_OPTIONS,
+  ParagraphAlignmentPicker,
+} from "./ParagraphAlignmentPicker";
 import { buildPreviewCvDocument } from "./previewDocument";
 import { TemplateLibraryPanel } from "./TemplateLibraryPanel";
 import { TemplateStyleEditor } from "./TemplateStyleEditor";
@@ -149,6 +155,52 @@ export function TemplatesView({
 
   const handleNewBlank = () => {
     handleDuplicateStyle("My Custom Template", MODERN_EXECUTIVE_STYLE);
+  };
+
+  const activeParagraphAlignment = sanitizeParagraphAlignment(
+    currentStyleForAi.typography.paragraphAlignment
+  );
+
+  const handleQuickAlignmentChange = (alignment: ParagraphAlignment) => {
+    if (draft) {
+      if (sanitizeParagraphAlignment(draft.style.typography.paragraphAlignment) === alignment) {
+        return;
+      }
+      setDraft({
+        ...draft,
+        style: {
+          ...draft.style,
+          typography: {
+            ...draft.style.typography,
+            paragraphAlignment: alignment,
+          },
+        },
+      });
+      setDirty(true);
+      return;
+    }
+
+    if (alignment === activeParagraphAlignment) return;
+
+    const baseId = selectedBuiltInId ?? DEFAULT_LAYOUT_ID;
+    const baseStyle = cloneTemplateStyle(
+      baseId === MODERN_EXECUTIVE_LAYOUT_ID
+        ? MODERN_EXECUTIVE_STYLE
+        : CLASSIC_EDITORIAL_STYLE
+    );
+    baseStyle.typography.paragraphAlignment = alignment;
+    const baseName =
+      baseId === MODERN_EXECUTIVE_LAYOUT_ID
+        ? "Modern Executive Custom"
+        : "Classic Editorial Custom";
+    const alignLabel =
+      PARAGRAPH_ALIGNMENT_OPTIONS.find((opt) => opt.value === alignment)?.label ??
+      alignment;
+
+    handleDuplicateStyle(baseName, baseStyle);
+    onNotify(
+      `Created custom draft with ${alignLabel} alignment. Click Save template to keep it.`
+    );
   };
 
   const handleAiGenerated = (preview: GeneratedTemplatePreview) => {
@@ -378,20 +430,25 @@ export function TemplatesView({
 
         <div className="workspace-right">
           <div className="preview-toolbar no-print">
-            <div className="row-inline" style={{ gap: 10 }}>
+            <div className="row-inline" style={{ gap: 10, minWidth: 0, flexWrap: "wrap" }}>
               <span
                 style={{
                   fontSize: 13,
                   fontWeight: 600,
                   color: "var(--text-primary)",
+                  maxWidth: 210,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
                 }}
+                title={activePreviewLabel}
               >
                 {activePreviewLabel}
               </span>
               <Select
                 size="sm"
                 ariaLabel="Preview page size"
-                style={{ width: 90 }}
+                style={{ width: 88 }}
                 value={pageSize}
                 onValueChange={(v) => setPageSize(v as PageSize)}
                 options={PAGE_SIZE_OPTIONS}
@@ -399,14 +456,21 @@ export function TemplatesView({
               <Select
                 size="sm"
                 ariaLabel="Preview zoom"
-                style={{ width: 82 }}
+                style={{ width: 80 }}
                 value={String(zoom)}
                 onValueChange={(v) => setZoom(Number(v))}
                 options={ZOOM_OPTIONS}
               />
+              <span className="template-toolbar-divider" aria-hidden="true" />
+              <ParagraphAlignmentPicker
+                id="preview-toolbar-paragraph-alignment"
+                variant="toolbar"
+                value={activeParagraphAlignment}
+                onChange={handleQuickAlignmentChange}
+              />
             </div>
 
-            <div className="row-inline">
+            <div className="row-inline" style={{ flexShrink: 0 }}>
               <button
                 type="button"
                 className="btn btn-sm"

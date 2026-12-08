@@ -104,6 +104,17 @@ impl BulletMarkerStyle {
     }
 }
 
+/// Horizontal text alignment for CV body paragraphs (profile summary, highlights, and prose lines).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ParagraphAlignment {
+    #[default]
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
 /// Canonical CV content sections that can be reordered safely without adding arbitrary blocks.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
@@ -167,6 +178,8 @@ pub struct TemplateTypography {
     pub body_size_pt: f32,
     #[serde(default = "default_line_height")]
     pub line_height: f32,
+    #[serde(default)]
+    pub paragraph_alignment: ParagraphAlignment,
 }
 
 fn default_name_size_pt() -> f32 {
@@ -188,6 +201,7 @@ impl Default for TemplateTypography {
             name_size_pt: default_name_size_pt(),
             body_size_pt: default_body_size_pt(),
             line_height: default_line_height(),
+            paragraph_alignment: ParagraphAlignment::Left,
         }
     }
 }
@@ -338,6 +352,7 @@ pub fn classic_editorial_style() -> CvTemplateStyle {
             name_size_pt: 18.5,
             body_size_pt: 9.3,
             line_height: 1.45,
+            paragraph_alignment: ParagraphAlignment::Left,
         },
         spacing: TemplateSpacing {
             density: DensityPreset::Balanced,
@@ -371,6 +386,7 @@ pub fn modern_executive_style() -> CvTemplateStyle {
             name_size_pt: 20.0,
             body_size_pt: 9.2,
             line_height: 1.44,
+            paragraph_alignment: ParagraphAlignment::Left,
         },
         spacing: TemplateSpacing {
             density: DensityPreset::Balanced,
@@ -720,6 +736,7 @@ pub fn sanitize_template_style(input: &CvTemplateStyle) -> (CvTemplateStyle, Vec
             name_size_pt,
             body_size_pt,
             line_height,
+            paragraph_alignment: input.typography.paragraph_alignment,
         },
         spacing: TemplateSpacing {
             density: input.spacing.density,
@@ -756,6 +773,31 @@ mod tests {
         assert_eq!(clean.section_order.len(), 5);
         assert_eq!(clean.section_order[0], CvSectionKey::Skills);
         assert!(!adjustments.is_empty());
+    }
+
+    #[test]
+    fn paragraph_alignment_defaults_for_legacy_json_and_roundtrips_all_variants() {
+        // Legacy saved typography without paragraphAlignment must deserialize cleanly to Left.
+        let legacy_json = r#"{
+            "fontFamily": "editorial",
+            "nameSizePt": 20.0,
+            "bodySizePt": 9.2,
+            "lineHeight": 1.44
+        }"#;
+        let legacy: TemplateTypography = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(legacy.paragraph_alignment, ParagraphAlignment::Left);
+
+        for (variant, expected) in [
+            (ParagraphAlignment::Left, "\"left\""),
+            (ParagraphAlignment::Center, "\"center\""),
+            (ParagraphAlignment::Right, "\"right\""),
+            (ParagraphAlignment::Justify, "\"justify\""),
+        ] {
+            let serialized = serde_json::to_string(&variant).unwrap();
+            assert_eq!(serialized, expected);
+            let parsed: ParagraphAlignment = serde_json::from_str(&serialized).unwrap();
+            assert_eq!(parsed, variant);
+        }
     }
 
     #[test]

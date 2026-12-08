@@ -173,6 +173,7 @@ export type FontFamilyChoice = "sans" | "serif" | "editorial";
 export type DensityPreset = "compact" | "balanced" | "spacious";
 export type SkillsDisplayStyle = "grouped-inline" | "pills" | "stacked";
 export type BulletMarkerStyle = "disc" | "dash" | "square";
+export type ParagraphAlignment = "left" | "center" | "right" | "justify";
 export type CvSectionKey =
   | "summary"
   | "experience"
@@ -195,6 +196,7 @@ export interface TemplateTypography {
   nameSizePt: number;
   bodySizePt: number;
   lineHeight: number;
+  paragraphAlignment?: ParagraphAlignment;
 }
 
 export interface TemplateSpacing {

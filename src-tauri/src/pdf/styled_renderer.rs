@@ -2,8 +2,8 @@ use crate::domain::cv::{CvDocument, TailoredEducation, TailoredExperience, Tailo
 use crate::domain::settings::PageSize;
 use crate::domain::template::{
     hex_to_rgb_f32, sanitize_template_style, CvSectionKey, CvTemplateStyle, DensityPreset,
-    FontFamilyChoice, HeaderStyle, SectionHeadingStyle, SidebarPosition, SkillsDisplayStyle,
-    TemplateStructure,
+    FontFamilyChoice, HeaderStyle, ParagraphAlignment, SectionHeadingStyle, SidebarPosition,
+    SkillsDisplayStyle, TemplateStructure,
 };
 use crate::error::AppResult;
 use crate::pdf::canvas::{PageBackdropChrome, StyledPdfCanvas};
@@ -687,7 +687,7 @@ fn draw_section(
         CvSectionKey::Summary => {
             if !cv.summary.trim().is_empty() {
                 draw_section_heading(canvas, ctx, col, "Profile", in_sidebar);
-                draw_wrapped_text(
+                draw_aligned_wrapped_text(
                     canvas,
                     col,
                     cv.summary.trim(),
@@ -696,6 +696,7 @@ fn draw_section(
                     ctx.body_font,
                     FontStyle::Regular,
                     ctx.palette.ink_body,
+                    ctx.style.typography.paragraph_alignment,
                 );
                 col.cursor_y -= 1.2 * ctx.density_scale;
             }
@@ -1165,7 +1166,7 @@ fn draw_languages_section(
                 }
             })
             .collect();
-        draw_wrapped_text(
+        draw_aligned_wrapped_text(
             canvas,
             col,
             &formatted.join("   ·   "),
@@ -1174,6 +1175,7 @@ fn draw_languages_section(
             ctx.body_font,
             FontStyle::Regular,
             ctx.palette.ink_body,
+            ctx.style.typography.paragraph_alignment,
         );
     }
 }
@@ -1189,14 +1191,17 @@ fn draw_wrapped_text(
     style: FontStyle,
     rgb: (f32, f32, f32),
 ) {
-    let lines = canvas
-        .metrics
-        .wrap_lines_for(text, size_pt, family, style, col.width_mm);
-    for line in lines {
-        col.ensure_space(canvas, line_height_mm + 1.0);
-        canvas.draw_text(col.page_idx, &line, col.x_mm, col.cursor_y, size_pt, family, style, rgb);
-        col.cursor_y -= line_height_mm;
-    }
+    draw_aligned_wrapped_text(
+        canvas,
+        col,
+        text,
+        size_pt,
+        line_height_mm,
+        family,
+        style,
+        rgb,
+        ParagraphAlignment::Left,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1210,17 +1215,152 @@ fn draw_centered_wrapped(
     style: FontStyle,
     rgb: (f32, f32, f32),
 ) {
-    let lines = canvas
-        .metrics
-        .wrap_lines_for(text, size_pt, family, style, col.width_mm);
-    for line in lines {
-        col.ensure_space(canvas, line_height_mm + 1.0);
-        let w = canvas
+    draw_aligned_wrapped_text(
+        canvas,
+        col,
+        text,
+        size_pt,
+        line_height_mm,
+        family,
+        style,
+        rgb,
+        ParagraphAlignment::Center,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_aligned_wrapped_text(
+    canvas: &mut StyledPdfCanvas,
+    col: &mut ColumnCursor,
+    text: &str,
+    size_pt: f32,
+    line_height_mm: f32,
+    family: PdfFontFamily,
+    style: FontStyle,
+    rgb: (f32, f32, f32),
+    alignment: ParagraphAlignment,
+) {
+    for paragraph in text.split('\n') {
+        let trimmed = paragraph.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lines = canvas
             .metrics
-            .measure_width_mm_for(&line, size_pt, family, style);
-        let cx = col.x_mm + ((col.width_mm - w) / 2.0).max(0.0);
-        canvas.draw_text(col.page_idx, &line, cx, col.cursor_y, size_pt, family, style, rgb);
-        col.cursor_y -= line_height_mm;
+            .wrap_lines_for(trimmed, size_pt, family, style, col.width_mm);
+        let line_count = lines.len();
+        for (idx, line) in lines.iter().enumerate() {
+            col.ensure_space(canvas, line_height_mm + 1.0);
+            draw_single_aligned_line(
+                canvas,
+                col.page_idx,
+                line,
+                col.x_mm,
+                col.cursor_y,
+                col.width_mm,
+                size_pt,
+                family,
+                style,
+                rgb,
+                alignment,
+                idx + 1 == line_count,
+            );
+            col.cursor_y -= line_height_mm;
+        }
+    }
+}
+
+/// Computes justified word x-positions within `[x_mm, x_mm + width_mm]`.
+/// Returns `None` when the line should fall back to standard left alignment (e.g. single word,
+/// last line of a paragraph, or excessive inter-word gap that would cause whitespace rivers).
+fn compute_justified_word_positions(
+    words: &[&str],
+    word_widths_mm: &[f32],
+    x_mm: f32,
+    width_mm: f32,
+    normal_space_mm: f32,
+) -> Option<Vec<f32>> {
+    if words.len() <= 1 || words.len() != word_widths_mm.len() {
+        return None;
+    }
+    let total_words_w: f32 = word_widths_mm.iter().sum();
+    let gaps = (words.len() - 1) as f32;
+    let gap_mm = (width_mm - total_words_w) / gaps;
+    let space_ref = normal_space_mm.max(0.45);
+    if gap_mm < space_ref * 0.65 || gap_mm > space_ref * 4.5 {
+        return None;
+    }
+
+    let mut positions = Vec::with_capacity(words.len());
+    let mut cur_x = x_mm;
+    for w in word_widths_mm {
+        positions.push(cur_x);
+        cur_x += w + gap_mm;
+    }
+    Some(positions)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_single_aligned_line(
+    canvas: &StyledPdfCanvas,
+    page_idx: usize,
+    line: &str,
+    x_mm: f32,
+    y_mm: f32,
+    width_mm: f32,
+    size_pt: f32,
+    family: PdfFontFamily,
+    style: FontStyle,
+    rgb: (f32, f32, f32),
+    alignment: ParagraphAlignment,
+    is_last_line: bool,
+) {
+    match alignment {
+        ParagraphAlignment::Left => {
+            canvas.draw_text(page_idx, line, x_mm, y_mm, size_pt, family, style, rgb);
+        }
+        ParagraphAlignment::Center => {
+            let w = canvas
+                .metrics
+                .measure_width_mm_for(line, size_pt, family, style);
+            let cx = x_mm + ((width_mm - w) / 2.0).max(0.0);
+            canvas.draw_text(page_idx, line, cx, y_mm, size_pt, family, style, rgb);
+        }
+        ParagraphAlignment::Right => {
+            let w = canvas
+                .metrics
+                .measure_width_mm_for(line, size_pt, family, style);
+            let rx = x_mm + (width_mm - w).max(0.0);
+            canvas.draw_text(page_idx, line, rx, y_mm, size_pt, family, style, rgb);
+        }
+        ParagraphAlignment::Justify => {
+            if is_last_line {
+                canvas.draw_text(page_idx, line, x_mm, y_mm, size_pt, family, style, rgb);
+                return;
+            }
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let word_widths: Vec<f32> = words
+                .iter()
+                .map(|w| canvas.metrics.measure_width_mm_for(w, size_pt, family, style))
+                .collect();
+            let normal_space = canvas
+                .metrics
+                .measure_width_mm_for(" ", size_pt, family, style);
+
+            if let Some(positions) = compute_justified_word_positions(
+                &words,
+                &word_widths,
+                x_mm,
+                width_mm,
+                normal_space,
+            ) {
+                for (word, wx) in words.iter().zip(positions.iter()) {
+                    canvas.draw_text(page_idx, word, *wx, y_mm, size_pt, family, style, rgb);
+                }
+            } else {
+                canvas.draw_text(page_idx, line, x_mm, y_mm, size_pt, family, style, rgb);
+            }
+        }
     }
 }
 
@@ -1232,45 +1372,185 @@ fn draw_bullet(
 ) {
     let size_pt = (ctx.body_pt - 0.2).max(8.2);
     let line_height_mm = (size_pt * MM_PER_PT * ctx.style.typography.line_height).max(3.8);
-    let bullet_x = col.x_mm + 1.2;
-    let text_x = col.x_mm + 4.8;
-    let max_w = (col.width_mm - 4.8).max(20.0);
+    let alignment = ctx.style.typography.paragraph_alignment;
+    let glyph = ctx.style.bullet_style.glyph();
 
-    let lines = canvas
-        .metrics
-        .wrap_lines_for(text, size_pt, ctx.body_font, FontStyle::Regular, max_w);
-    if lines.is_empty() {
-        return;
-    }
+    match alignment {
+        ParagraphAlignment::Left | ParagraphAlignment::Justify => {
+            let bullet_x = col.x_mm + 1.2;
+            let text_x = col.x_mm + 4.8;
+            let max_w = (col.width_mm - 4.8).max(20.0);
 
-    col.ensure_space(canvas, line_height_mm + 1.0);
-    canvas.draw_text(
-        col.page_idx,
-        ctx.style.bullet_style.glyph(),
-        bullet_x,
-        col.cursor_y,
-        size_pt,
-        PdfFontFamily::Sans,
-        FontStyle::Bold,
-        ctx.palette.accent,
-    );
+            let paragraphs: Vec<Vec<String>> = text
+                .split('\n')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(|p| {
+                    canvas
+                        .metrics
+                        .wrap_lines_for(p, size_pt, ctx.body_font, FontStyle::Regular, max_w)
+                })
+                .filter(|lines| !lines.is_empty())
+                .collect();
 
-    for (idx, line) in lines.iter().enumerate() {
-        if idx > 0 {
-            col.ensure_space(canvas, line_height_mm + 1.0);
+            if paragraphs.is_empty() {
+                return;
+            }
+
+            let mut drew_bullet = false;
+            for lines in &paragraphs {
+                let line_count = lines.len();
+                for (idx, line) in lines.iter().enumerate() {
+                    col.ensure_space(canvas, line_height_mm + 1.0);
+                    if !drew_bullet {
+                        canvas.draw_text(
+                            col.page_idx,
+                            glyph,
+                            bullet_x,
+                            col.cursor_y,
+                            size_pt,
+                            PdfFontFamily::Sans,
+                            FontStyle::Bold,
+                            ctx.palette.accent,
+                        );
+                        drew_bullet = true;
+                    }
+                    draw_single_aligned_line(
+                        canvas,
+                        col.page_idx,
+                        line,
+                        text_x,
+                        col.cursor_y,
+                        max_w,
+                        size_pt,
+                        ctx.body_font,
+                        FontStyle::Regular,
+                        ctx.palette.ink_body,
+                        alignment,
+                        idx + 1 == line_count,
+                    );
+                    col.cursor_y -= line_height_mm;
+                }
+            }
         }
-        canvas.draw_text(
-            col.page_idx,
-            line,
-            text_x,
-            col.cursor_y,
-            size_pt,
-            ctx.body_font,
-            FontStyle::Regular,
-            ctx.palette.ink_body,
-        );
-        col.cursor_y -= line_height_mm;
+        ParagraphAlignment::Right => {
+            let glyph_w = canvas
+                .metrics
+                .measure_width_mm_for(glyph, size_pt, PdfFontFamily::Sans, FontStyle::Bold);
+            let bullet_x = (col.x_mm + col.width_mm - 1.2 - glyph_w).max(col.x_mm);
+            let max_w = (col.width_mm - 4.8).max(20.0);
+
+            let lines = canvas
+                .metrics
+                .wrap_lines_for(text, size_pt, ctx.body_font, FontStyle::Regular, max_w);
+            if lines.is_empty() {
+                return;
+            }
+
+            col.ensure_space(canvas, line_height_mm + 1.0);
+            canvas.draw_text(
+                col.page_idx,
+                glyph,
+                bullet_x,
+                col.cursor_y,
+                size_pt,
+                PdfFontFamily::Sans,
+                FontStyle::Bold,
+                ctx.palette.accent,
+            );
+
+            for (idx, line) in lines.iter().enumerate() {
+                if idx > 0 {
+                    col.ensure_space(canvas, line_height_mm + 1.0);
+                }
+                draw_single_aligned_line(
+                    canvas,
+                    col.page_idx,
+                    line,
+                    col.x_mm,
+                    col.cursor_y,
+                    max_w,
+                    size_pt,
+                    ctx.body_font,
+                    FontStyle::Regular,
+                    ctx.palette.ink_body,
+                    ParagraphAlignment::Right,
+                    idx + 1 == lines.len(),
+                );
+                col.cursor_y -= line_height_mm;
+            }
+        }
+        ParagraphAlignment::Center => {
+            let glyph_w = canvas
+                .metrics
+                .measure_width_mm_for(glyph, size_pt, PdfFontFamily::Sans, FontStyle::Bold);
+            let gap = 1.8_f32;
+            let lines = canvas.metrics.wrap_lines_with_first_indent_for(
+                text,
+                size_pt,
+                ctx.body_font,
+                FontStyle::Regular,
+                col.width_mm,
+                glyph_w + gap,
+            );
+            if lines.is_empty() {
+                return;
+            }
+
+            for (idx, line) in lines.iter().enumerate() {
+                col.ensure_space(canvas, line_height_mm + 1.0);
+                if idx == 0 {
+                    let line_w = canvas.metrics.measure_width_mm_for(
+                        line,
+                        size_pt,
+                        ctx.body_font,
+                        FontStyle::Regular,
+                    );
+                    let total_w = glyph_w + gap + line_w;
+                    let start_x = col.x_mm + ((col.width_mm - total_w) / 2.0).max(0.0);
+                    canvas.draw_text(
+                        col.page_idx,
+                        glyph,
+                        start_x,
+                        col.cursor_y,
+                        size_pt,
+                        PdfFontFamily::Sans,
+                        FontStyle::Bold,
+                        ctx.palette.accent,
+                    );
+                    if !line.is_empty() {
+                        canvas.draw_text(
+                            col.page_idx,
+                            line,
+                            start_x + glyph_w + gap,
+                            col.cursor_y,
+                            size_pt,
+                            ctx.body_font,
+                            FontStyle::Regular,
+                            ctx.palette.ink_body,
+                        );
+                    }
+                } else {
+                    draw_single_aligned_line(
+                        canvas,
+                        col.page_idx,
+                        line,
+                        col.x_mm,
+                        col.cursor_y,
+                        col.width_mm,
+                        size_pt,
+                        ctx.body_font,
+                        FontStyle::Regular,
+                        ctx.palette.ink_body,
+                        ParagraphAlignment::Center,
+                        idx + 1 == lines.len(),
+                    );
+                }
+                col.cursor_y -= line_height_mm;
+            }
+        }
     }
+
     col.cursor_y -= 0.65 * ctx.density_scale;
 }
 
@@ -1538,5 +1818,49 @@ mod tests {
         let bytes = render_styled_cv_pdf(&style, &cv, PageSize::Letter).unwrap();
         assert!(bytes.starts_with(b"%PDF-1."));
         assert!(bytes.len() > 3000);
+    }
+
+    #[test]
+    fn renders_all_paragraph_alignments_including_justified_multiline_paragraphs() {
+        let mut cv = sample_cv();
+        cv.summary = "Product-minded architect delivering accessible, high-craft desktop and web tools with crisp visual hierarchy across macOS, Windows, and Linux.\nSecond paragraph covering cross-functional leadership and resilient design systems.".into();
+        cv.experiences[0].highlights.push(
+            "Architected a unified declarative layout engine with exact preview-to-PDF rendering parity across single-column and two-column resumes.".into(),
+        );
+
+        for alignment in [
+            ParagraphAlignment::Left,
+            ParagraphAlignment::Center,
+            ParagraphAlignment::Right,
+            ParagraphAlignment::Justify,
+        ] {
+            let mut style = classic_editorial_style();
+            style.typography.paragraph_alignment = alignment;
+            let bytes = render_styled_cv_pdf(&style, &cv, PageSize::A4).unwrap();
+            assert!(bytes.starts_with(b"%PDF-1."));
+            assert!(bytes.len() > 3000);
+        }
+    }
+
+    #[test]
+    fn computes_justified_word_positions_and_guards_against_rivers() {
+        // 3 words of 10mm each inside 34mm box -> 2 gaps of 2.0mm (normal space 1.0mm -> valid).
+        let pos = compute_justified_word_positions(&["one", "two", "three"], &[10.0, 10.0, 10.0], 15.0, 34.0, 1.0)
+            .expect("should justify normal line");
+        assert_eq!(pos.len(), 3);
+        assert!((pos[0] - 15.0).abs() < 0.01);
+        assert!((pos[1] - 27.0).abs() < 0.01);
+        assert!((pos[2] - 39.0).abs() < 0.01);
+        // Right edge of last word aligns flush with x_mm + width_mm (15 + 34 = 49).
+        assert!((pos[2] + 10.0 - 49.0).abs() < 0.01);
+
+        // Single word returns None (left-aligned fallback).
+        assert!(compute_justified_word_positions(&["solo"], &[10.0], 15.0, 50.0, 1.0).is_none());
+
+        // Huge whitespace river (> 4.5x space) returns None (left-aligned fallback).
+        assert!(
+            compute_justified_word_positions(&["short", "line"], &[10.0, 10.0], 15.0, 80.0, 1.0)
+                .is_none()
+        );
     }
 }

@@ -171,6 +171,7 @@ SECURITY & OUTPUT RULES (NEVER VIOLATE):
    - `skillsStyle`: "grouped-inline" | "pills" | "stacked"
    - `bulletStyle`: "disc" | "dash" | "square"
    - `typography.fontFamily`: "sans" | "serif" | "editorial"
+   - `typography.paragraphAlignment`: "left" | "center" | "right" | "justify"
    - `spacing.density`: "compact" | "balanced" | "spacious"
    - `sectionOrder`: permutation of ["summary", "experience", "education", "skills", "languages"]
 5. Numeric bounds:
@@ -203,7 +204,8 @@ SECURITY & OUTPUT RULES (NEVER VIOLATE):
       "fontFamily": "sans",
       "nameSizePt": 19.5,
       "bodySizePt": 9.3,
-      "lineHeight": 1.45
+      "lineHeight": 1.45,
+      "paragraphAlignment": "left"
     },
     "spacing": {
       "density": "balanced",

@@ -9,6 +9,7 @@ import {
   buildSafeTemplateCssVars,
   CLASSIC_EDITORIAL_STYLE,
   normalizeSectionOrder,
+  sanitizeParagraphAlignment,
 } from "../templateStyleTokens";
 import type { CvLayoutProps } from "../types";
 import "./configurable-template.css";
@@ -19,8 +20,9 @@ interface ConfigurableTemplateLayoutProps extends CvLayoutProps {
 
 /**
  * Safe, declarative CV preview renderer supporting both single-column and two-column sidebar layouts,
- * 4 header styles, 4 section heading styles, 3 skill styles, 3 font pairings, custom palettes,
- * spacing density, and custom section ordering - matching `styled_renderer.rs` 1:1 with zero raw HTML/CSS injection.
+ * 4 header styles, 4 section heading styles, 3 skill styles, 3 font pairings, 4 paragraph alignments,
+ * custom palettes, spacing density, and custom section ordering - matching `styled_renderer.rs` 1:1
+ * with zero raw HTML/CSS injection.
  */
 export function ConfigurableTemplateLayout({
   document,
@@ -31,6 +33,7 @@ export function ConfigurableTemplateLayout({
   const style = styleSpec ?? customStyle ?? CLASSIC_EDITORIAL_STYLE;
   const cssVars = buildSafeTemplateCssVars(style);
   const sectionOrder = normalizeSectionOrder(style.sectionOrder);
+  const paragraphAlignment = sanitizeParagraphAlignment(style.typography.paragraphAlignment);
 
   const { contact, targetRole, summary, experiences, education, skills, languages } =
     document;
@@ -44,7 +47,8 @@ export function ConfigurableTemplateLayout({
   const visibleLanguages = languages.filter((l) => l.included);
 
   const headingClass = `ct-section-title ct-heading-${style.sectionHeadingStyle}`;
-  const bulletClass = `ct-bullets ct-bullet-${style.bulletStyle}`;
+  const alignClass = `ct-align-${paragraphAlignment}`;
+  const bulletClass = `ct-bullets ct-bullet-${style.bulletStyle} ${alignClass}`;
 
   const renderFullHeader = (forTwoColumnBand = false) => {
     if (style.headerStyle === "split") {
@@ -92,14 +96,25 @@ export function ConfigurableTemplateLayout({
 
   const renderSection = (key: CvSectionKey, inSidebar: boolean) => {
     switch (key) {
-      case "summary":
-        if (!summary.trim()) return null;
+      case "summary": {
+        const paragraphs = summary
+          .split(/\n+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+        if (paragraphs.length === 0) return null;
         return (
           <section key="summary" className="ct-section" aria-label="Profile Summary">
             <h2 className={headingClass}>Profile</h2>
-            <p className="ct-summary">{summary.trim()}</p>
+            <div className="ct-summary-group">
+              {paragraphs.map((paragraph, idx) => (
+                <p key={idx} className={`ct-summary ${alignClass}`}>
+                  {paragraph}
+                </p>
+              ))}
+            </div>
           </section>
         );
+      }
 
       case "experience":
         if (visibleExperiences.length === 0) return null;
@@ -228,7 +243,7 @@ export function ConfigurableTemplateLayout({
                 ))}
               </div>
             ) : (
-              <p className="ct-languages-inline">
+              <p className={`ct-languages-inline ${alignClass}`}>
                 {visibleLanguages.map(formatLanguageLabel).join("   ·   ")}
               </p>
             )}

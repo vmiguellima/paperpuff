@@ -508,6 +508,131 @@ describe("Modern Executive Layout, Declarative Custom Templates & AI Template St
     );
   });
 
+  it("allows selecting paragraph alignment (left, center, right, justify) via click and keyboard in TemplateStyleEditor", () => {
+    const onStyleChange = vi.fn();
+    render(
+      <TemplateStyleEditor
+        name="Editorial Custom"
+        description="Test"
+        style={MODERN_EXECUTIVE_STYLE}
+        onNameChange={vi.fn()}
+        onDescriptionChange={vi.fn()}
+        onStyleChange={onStyleChange}
+      />
+    );
+
+    const leftRadio = screen.getByRole("radio", { name: "Align paragraphs left" });
+    const centerRadio = screen.getByRole("radio", { name: "Align paragraphs center" });
+    const rightRadio = screen.getByRole("radio", { name: "Align paragraphs right" });
+    const justifyRadio = screen.getByRole("radio", { name: "Justify paragraphs" });
+
+    expect(leftRadio).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(justifyRadio);
+    expect(onStyleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        typography: expect.objectContaining({ paragraphAlignment: "justify" }),
+      })
+    );
+
+    fireEvent.click(centerRadio);
+    expect(onStyleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        typography: expect.objectContaining({ paragraphAlignment: "center" }),
+      })
+    );
+
+    fireEvent.click(rightRadio);
+    expect(onStyleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        typography: expect.objectContaining({ paragraphAlignment: "right" }),
+      })
+    );
+
+    // Keyboard ArrowRight from Left moves to Center
+    fireEvent.keyDown(leftRadio, { key: "ArrowRight" });
+    expect(onStyleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        typography: expect.objectContaining({ paragraphAlignment: "center" }),
+      })
+    );
+
+    // Keyboard End jumps straight to Justify
+    fireEvent.keyDown(leftRadio, { key: "End" });
+    expect(onStyleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        typography: expect.objectContaining({ paragraphAlignment: "justify" }),
+      })
+    );
+  });
+
+  it("applies validated paragraph alignment CSS vars and classes in ConfigurableTemplateLayout", () => {
+    const justifiedStyle = {
+      ...MODERN_EXECUTIVE_STYLE,
+      typography: {
+        ...MODERN_EXECUTIVE_STYLE.typography,
+        paragraphAlignment: "justify" as const,
+      },
+    };
+
+    const vars = buildSafeTemplateCssVars(justifiedStyle) as Record<string, string>;
+    expect(vars["--ct-paragraph-align"]).toBe("justify");
+
+    const invalidStyle = {
+      ...MODERN_EXECUTIVE_STYLE,
+      typography: {
+        ...MODERN_EXECUTIVE_STYLE.typography,
+        paragraphAlignment: "justify; background:url(https://evil.example)" as never,
+      },
+    };
+    const safeVars = buildSafeTemplateCssVars(invalidStyle) as Record<string, string>;
+    expect(safeVars["--ct-paragraph-align"]).toBe("left");
+
+    const { container } = render(
+      <ConfigurableTemplateLayout
+        document={sampleCv}
+        pageSize="a4"
+        styleSpec={justifiedStyle}
+      />
+    );
+    expect(container.querySelector(".ct-summary.ct-align-justify")).toBeInTheDocument();
+    expect(container.querySelector(".ct-bullets.ct-align-justify")).toBeInTheDocument();
+  });
+
+  it("updates live preview immediately from the TemplatesView quick paragraph alignment toolbar", () => {
+    const onNotify = vi.fn();
+    const { container } = render(
+      <TemplatesView
+        profile={createEmptyProfile()}
+        customTemplates={[]}
+        defaultLayoutId={DEFAULT_LAYOUT_ID}
+        defaultPageSize="a4"
+        activeProviderId="local-extractive"
+        providers={[]}
+        providerConfigs={{}}
+        keyStatuses={[]}
+        oauthStatuses={[]}
+        onSaveTemplate={vi.fn()}
+        onDeleteTemplate={vi.fn()}
+        onSetDefaultLayout={vi.fn()}
+        onGoToSettings={vi.fn()}
+        onOpenOAuthManageUsage={vi.fn()}
+        onNotify={onNotify}
+      />
+    );
+
+    // Clicking Justify from the preview toolbar while viewing a built-in template forks a customizable draft
+    fireEvent.click(screen.getByRole("radio", { name: "Justify paragraphs" }));
+    expect(onNotify).toHaveBeenCalledWith(expect.stringContaining("Justify alignment"));
+    expect(container.querySelector(".ct-summary.ct-align-justify")).toBeInTheDocument();
+
+    // Switching to Right updates the active draft live without recreating it
+    const rightRadios = screen.getAllByRole("radio", { name: "Align paragraphs right" });
+    fireEvent.click(rightRadios[rightRadios.length - 1]);
+    expect(container.querySelector(".ct-summary.ct-align-right")).toBeInTheDocument();
+    expect(container.querySelector(".ct-bullets.ct-align-right")).toBeInTheDocument();
+  });
+
   it("generates an AI template draft and saves it through TemplatesView", async () => {
     const generatedDraft: CustomCvTemplate = {
       id: "custom-ai-preview-1",

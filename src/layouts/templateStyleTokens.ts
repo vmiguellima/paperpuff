@@ -3,6 +3,7 @@ import type {
   CvSectionKey,
   CvTemplateStyle,
   FontFamilyChoice,
+  ParagraphAlignment,
   TemplatePalette,
 } from "../types/domain";
 
@@ -35,6 +36,7 @@ export const CLASSIC_EDITORIAL_STYLE: CvTemplateStyle = {
     nameSizePt: 18.5,
     bodySizePt: 9.3,
     lineHeight: 1.45,
+    paragraphAlignment: "left",
   },
   spacing: {
     density: "balanced",
@@ -65,6 +67,7 @@ export const MODERN_EXECUTIVE_STYLE: CvTemplateStyle = {
     nameSizePt: 20,
     bodySizePt: 9.2,
     lineHeight: 1.44,
+    paragraphAlignment: "left",
   },
   spacing: {
     density: "balanced",
@@ -256,6 +259,13 @@ export function normalizeSectionOrder(order: CvSectionKey[]): CvSectionKey[] {
   return out;
 }
 
+export function sanitizeParagraphAlignment(raw: unknown): ParagraphAlignment {
+  if (raw === "left" || raw === "center" || raw === "right" || raw === "justify") {
+    return raw;
+  }
+  return "left";
+}
+
 /**
  * Converts a declarative `CvTemplateStyle` into strictly bounded React CSS custom properties.
  * Zero raw CSS strings, zero script injection surface.
@@ -273,6 +283,7 @@ export function buildSafeTemplateCssVars(style: CvTemplateStyle): CSSProperties 
   );
 
   const fonts = resolveFontStacks(style.typography.fontFamily);
+  const paragraphAlign = sanitizeParagraphAlignment(style.typography.paragraphAlignment);
   const densityScale =
     style.spacing.density === "compact"
       ? 0.86
@@ -300,6 +311,7 @@ export function buildSafeTemplateCssVars(style: CvTemplateStyle): CSSProperties 
     "--ct-name-size": `${namePx.toFixed(1)}px`,
     "--ct-body-size": `${bodyPx.toFixed(1)}px`,
     "--ct-line-height": `${lineHeight.toFixed(2)}`,
+    "--ct-paragraph-align": paragraphAlign,
     "--ct-margin-mm": `${pageMarginMm.toFixed(1)}mm`,
     "--ct-section-gap": `${sectionGapPx.toFixed(1)}px`,
     "--ct-density": `${densityScale}`,
@@ -310,7 +322,10 @@ export function cloneTemplateStyle(style: CvTemplateStyle): CvTemplateStyle {
   return {
     ...style,
     palette: { ...style.palette },
-    typography: { ...style.typography },
+    typography: {
+      ...style.typography,
+      paragraphAlignment: sanitizeParagraphAlignment(style.typography.paragraphAlignment),
+    },
     spacing: { ...style.spacing },
     sectionOrder: [...style.sectionOrder],
   };

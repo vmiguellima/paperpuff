@@ -255,7 +255,7 @@ mod tests {
         // Generate an offline AI template from a style prompt.
         let generated = generate_template_with_ai(
             &services,
-            "Two-column forest green editorial serif layout with pills and compact density".into(),
+            "Two-column forest green editorial serif layout with pills, justified paragraphs, and compact density".into(),
             None,
             Some("local-extractive".into()),
         )
@@ -269,6 +269,10 @@ mod tests {
         assert_eq!(
             generated.template.style.typography.font_family,
             FontFamilyChoice::Editorial
+        );
+        assert_eq!(
+            generated.template.style.typography.paragraph_alignment,
+            crate::domain::template::ParagraphAlignment::Justify
         );
         assert_eq!(generated.template.style.palette.accent, "#1B4332");
 
