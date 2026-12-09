@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
-import { IconPlus, IconTrash } from "../../components/Icons";
+import { IconFileText, IconPlus, IconTrash } from "../../components/Icons";
 import { Select } from "../../components/Select";
 import {
   APPLICATION_STATUS_OPTIONS,
@@ -13,6 +13,7 @@ interface ApplicationsViewProps {
   applications: ApplicationSummary[];
   profileReady: boolean;
   onNewApplication: () => void;
+  onOpenGeneralCv?: () => void;
   onOpenProfile: () => void;
   onImportCv: () => void;
   onSelectApplication: (id: string) => void;
@@ -24,6 +25,7 @@ export function ApplicationsView({
   applications,
   profileReady,
   onNewApplication,
+  onOpenGeneralCv,
   onOpenProfile,
   onImportCv,
   onSelectApplication,
@@ -71,6 +73,17 @@ export function ApplicationsView({
           </p>
         </div>
         <div className="page-header-actions">
+          {onOpenGeneralCv && (
+            <button
+              type="button"
+              id="open-general-cv-btn"
+              className="btn"
+              onClick={onOpenGeneralCv}
+            >
+              <IconFileText size={15} />
+              General CV
+            </button>
+          )}
           <button
             type="button"
             id="new-application-btn"
@@ -112,16 +125,28 @@ export function ApplicationsView({
         {applications.length === 0 ? (
           <EmptyState
             title="No applications yet"
-            description="Paste a job vacancy URL to create your first tailored CV, review and edit it side by side, and export a clean PDF."
+            description="Paste a job vacancy URL to create your first tailored CV, or export a generalistic CV directly from your Profile."
             action={
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={onNewApplication}
-              >
-                <IconPlus />
-                Create your first tailored CV
-              </button>
+              <div className="row-inline" style={{ justifyContent: "center" }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={onNewApplication}
+                >
+                  <IconPlus />
+                  Create your first tailored CV
+                </button>
+                {onOpenGeneralCv && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={onOpenGeneralCv}
+                  >
+                    <IconFileText size={15} />
+                    Export General CV
+                  </button>
+                )}
+              </div>
             }
           />
         ) : (

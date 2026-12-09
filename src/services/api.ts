@@ -218,10 +218,11 @@ export const api = {
     cv: CvDocument,
     layoutId: string,
     pageSize: PageSize,
-    suggestedFileName: string
+    suggestedFileName: string,
+    dialogTitle = "Export Tailored CV as PDF"
   ): Promise<string | null> => {
     const selectedPath = await save({
-      title: "Export Tailored CV as PDF",
+      title: dialogTitle,
       defaultPath: suggestedFileName,
       filters: [{ name: "PDF Document", extensions: ["pdf"] }],
     });
@@ -247,4 +248,14 @@ export function buildSuggestedPdfFilename(fullName: string, company: string, rol
 
   const parts = [slug(fullName), slug(company), slug(role)].filter(Boolean);
   return `${parts.join("_") || "Paperpuff_CV"}.pdf`;
+}
+
+export function buildGeneralCvPdfFilename(fullName: string): string {
+  const slug = fullName
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+
+  return `${slug ? `${slug}_CV` : "Paperpuff_CV"}.pdf`;
 }

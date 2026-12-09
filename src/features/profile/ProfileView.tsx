@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { IconClipboard, IconSparkles, IconUpload } from "../../components/Icons";
+import {
+  IconClipboard,
+  IconDownload,
+  IconSparkles,
+  IconUpload,
+} from "../../components/Icons";
 import type { UserProfile } from "../../types/domain";
 import { ContactSection } from "./ContactSection";
 import { CustomSectionsSection } from "./CustomSectionsSection";
@@ -23,6 +28,7 @@ interface ProfileViewProps {
   saving: boolean;
   onSave: (profile: UserProfile) => Promise<void>;
   onOpenImport: (initialTab: ImportInitialTab) => void;
+  onOpenGeneralCv?: () => void;
 }
 
 export function ProfileView({
@@ -30,6 +36,7 @@ export function ProfileView({
   saving,
   onSave,
   onOpenImport,
+  onOpenGeneralCv,
 }: ProfileViewProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
   const [activeTab, setActiveTab] = useState<ProfileTab>("contact");
@@ -50,6 +57,18 @@ export function ProfileView({
     setDirty(false);
   };
 
+  const handleExportGeneralCv = async () => {
+    if (!onOpenGeneralCv) return;
+    if (dirty) {
+      try {
+        await handleSave();
+      } catch {
+        return;
+      }
+    }
+    onOpenGeneralCv();
+  };
+
   const isEmpty = !hasAnyProfileData(draft);
   const customSections = draft.customSections ?? [];
 
@@ -68,7 +87,7 @@ export function ProfileView({
         <div className="page-header-text">
           <h1>Profile</h1>
           <p>
-            Your master career record - stored securely on this device and used as the sole factual source when tailoring CVs.
+            Your master career record - stored securely on this device and used as the sole factual source for tailored and general CVs.
           </p>
         </div>
         <div className="page-header-actions">
@@ -82,6 +101,25 @@ export function ProfileView({
             <IconUpload size={15} />
             Prefill from CV
           </button>
+          {onOpenGeneralCv && (
+            <button
+              type="button"
+              id="profile-export-cv-btn"
+              className="btn"
+              onClick={handleExportGeneralCv}
+              disabled={saving || isEmpty}
+              title={
+                isEmpty
+                  ? "Add profile details first to export a general CV"
+                  : dirty
+                    ? "Save your profile changes and open General CV"
+                    : "Preview and export a generalistic CV from your profile"
+              }
+            >
+              <IconDownload size={15} />
+              Export CV
+            </button>
+          )}
           <button
             type="button"
             id="save-profile-btn"

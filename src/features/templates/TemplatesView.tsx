@@ -276,7 +276,8 @@ export function TemplatesView({
         previewDocument,
         activeLayoutIdForExport,
         pageSize,
-        `Paperpuff_${slug || "Template"}_Sample.pdf`
+        `Paperpuff_${slug || "Template"}_Sample.pdf`,
+        "Export Sample CV as PDF"
       );
       if (savedPath) {
         onNotify(`Exported sample PDF to ${savedPath}`);
