@@ -479,3 +479,17 @@ export function createEmptyProfile(): UserProfile {
     updatedAt: "",
   };
 }
+
+/**
+ * Returns true when the user's profile contains at least one career entry
+ * (experience, education, skill, language, or non-empty custom section).
+ */
+export function hasProfileEntries(profile: UserProfile): boolean {
+  return (
+    profile.experiences.length > 0 ||
+    profile.education.length > 0 ||
+    profile.skills.length > 0 ||
+    profile.languages.length > 0 ||
+    (profile.customSections ?? []).some((s) => s.items.length > 0)
+  );
+}

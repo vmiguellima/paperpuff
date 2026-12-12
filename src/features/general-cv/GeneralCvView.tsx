@@ -1,20 +1,20 @@
 import { useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { IconRefresh, IconUpload, IconUser } from "../../components/Icons";
-import {
-  api,
-  buildGeneralCvPdfFilename,
-  formatApiError,
-} from "../../services/api";
+import { buildGeneralCvPdfFilename } from "../../services/api";
 import type {
   CustomCvTemplate,
   CvDocument,
   PageSize,
   UserProfile,
 } from "../../types/domain";
-import { CvEditorPanel } from "../applications/CvEditorPanel";
-import { CvPreviewPanel } from "../applications/CvPreviewPanel";
-import { hasExportableProfileContent } from "./generalCvBuilder";
+import { CvEditorPanel } from "../cv/CvEditorPanel";
+import { CvPreviewPanel } from "../cv/CvPreviewPanel";
+import { hasExportableProfileContent } from "../cv/cvDocumentBuilder";
+import { usePdfExport } from "../cv/usePdfExport";
+
+type ResetConfirmReason = "reset" | "sync";
 
 interface GeneralCvViewProps {
   profile: UserProfile;
@@ -51,28 +51,25 @@ export function GeneralCvView({
   onOpenTemplates,
   onNotify,
 }: GeneralCvViewProps) {
-  const [exporting, setExporting] = useState(false);
+  const { exporting, exportPdf } = usePdfExport(onNotify);
+  const [confirmReason, setConfirmReason] = useState<ResetConfirmReason | null>(null);
   const hasContent = hasExportableProfileContent(profile);
 
   const handleExportPdf = async () => {
-    setExporting(true);
-    try {
-      const fileName = buildGeneralCvPdfFilename(document.contact.fullName);
-      const savedPath = await api.exportCvPdf(
-        document,
-        layoutId,
-        pageSize,
-        fileName,
-        "Export General CV as PDF"
-      );
-      if (savedPath) {
-        onNotify(`Exported general CV PDF to ${savedPath}`);
-      }
-    } catch (err) {
-      onNotify(formatApiError(err), "error");
-    } finally {
-      setExporting(false);
-    }
+    const fileName = buildGeneralCvPdfFilename(document.contact.fullName);
+    await exportPdf({
+      document,
+      layoutId,
+      pageSize,
+      suggestedFileName: fileName,
+      dialogTitle: "Export General CV as PDF",
+      successMessage: (savedPath) => `Exported general CV PDF to ${savedPath}`,
+    });
+  };
+
+  const handleConfirmReset = () => {
+    setConfirmReason(null);
+    onResetToProfile();
   };
 
   return (
@@ -91,7 +88,7 @@ export function GeneralCvView({
               type="button"
               id="reset-general-cv-btn"
               className="btn btn-sm"
-              onClick={onResetToProfile}
+              onClick={() => setConfirmReason("reset")}
             >
               <IconRefresh size={14} />
               Reset to Profile
@@ -155,7 +152,7 @@ export function GeneralCvView({
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={onResetToProfile}
+                      onClick={() => setConfirmReason("sync")}
                     >
                       <IconRefresh size={13} />
                       Sync from Profile
@@ -191,6 +188,26 @@ export function GeneralCvView({
           />
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmReason !== null}
+        title={
+          confirmReason === "sync"
+            ? "Sync General CV from Profile?"
+            : "Reset General CV to Profile?"
+        }
+        message={
+          confirmReason === "sync"
+            ? "Pulling in your latest saved Profile will discard your local edits in General CV (reworded highlights, toggled entries, and custom ordering). Your master Profile will not be modified."
+            : "This will discard your local edits in General CV (reworded highlights, toggled entries, and custom ordering) and restore the entries from your saved Profile."
+        }
+        confirmLabel={
+          confirmReason === "sync" ? "Sync from Profile" : "Reset to Profile"
+        }
+        danger
+        onCancel={() => setConfirmReason(null)}
+        onConfirm={handleConfirmReset}
+      />
     </>
   );
 }

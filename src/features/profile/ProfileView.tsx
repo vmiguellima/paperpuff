@@ -6,6 +6,7 @@ import {
   IconUpload,
 } from "../../components/Icons";
 import type { UserProfile } from "../../types/domain";
+import { hasExportableProfileContent } from "../cv/cvDocumentBuilder";
 import { ContactSection } from "./ContactSection";
 import { CustomSectionsSection } from "./CustomSectionsSection";
 import { EducationSection } from "./EducationSection";
@@ -70,6 +71,7 @@ export function ProfileView({
   };
 
   const isEmpty = !hasAnyProfileData(draft);
+  const canExportGeneralCv = hasExportableProfileContent(draft);
   const customSections = draft.customSections ?? [];
 
   const tabs: { id: ProfileTab; label: string; count?: number }[] = [
@@ -107,13 +109,13 @@ export function ProfileView({
               id="profile-export-cv-btn"
               className="btn"
               onClick={handleExportGeneralCv}
-              disabled={saving || isEmpty}
+              disabled={saving || !canExportGeneralCv}
               title={
-                isEmpty
-                  ? "Add profile details first to export a general CV"
+                !canExportGeneralCv
+                  ? "Add your name, summary, or at least one entry to export a general-purpose CV"
                   : dirty
                     ? "Save your profile changes and open General CV"
-                    : "Preview and export a generalistic CV from your profile"
+                    : "Preview and export a general-purpose CV from your profile"
               }
             >
               <IconDownload size={15} />

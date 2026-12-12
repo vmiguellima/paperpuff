@@ -2,7 +2,7 @@ import type { CvDocument, UserProfile } from "../../types/domain";
 import {
   buildGeneralCvDocument,
   hasExportableProfileContent,
-} from "../general-cv/generalCvBuilder";
+} from "../cv/cvDocumentBuilder";
 
 const SAMPLE_PREVIEW_CV: CvDocument = {
   contact: {
