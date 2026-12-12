@@ -14,7 +14,7 @@ import {
   MODERN_EXECUTIVE_STYLE,
   sanitizeParagraphAlignment,
 } from "../../layouts/templateStyleTokens";
-import { api, formatApiError } from "../../services/api";
+import { slugifyFilenameSegment } from "../../services/api";
 import type {
   ApiKeyStatus,
   CustomCvTemplate,
@@ -28,6 +28,7 @@ import type {
   ProviderMetadata,
   UserProfile,
 } from "../../types/domain";
+import { usePdfExport } from "../cv/usePdfExport";
 import { AiTemplateGeneratorPanel } from "./AiTemplateGeneratorPanel";
 import {
   PARAGRAPH_ALIGNMENT_OPTIONS,
@@ -104,7 +105,7 @@ export function TemplatesView({
   const [draft, setDraft] = useState<TemplateDraftState | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, exportPdf } = usePdfExport(onNotify);
   const [pageSize, setPageSize] = useState<PageSize>(defaultPageSize);
   const [zoom, setZoom] = useState<number>(0.75);
   const [deleteTarget, setDeleteTarget] = useState<CustomCvTemplate | null>(null);
@@ -266,27 +267,15 @@ export function TemplatesView({
 
   const handleExportSamplePdf = async () => {
     if (!activeLayoutIdForExport) return;
-    setExporting(true);
-    try {
-      const slug = (draft?.name ?? activeLayoutIdForExport)
-        .replace(/[^a-zA-Z0-9]+/g, "_")
-        .replace(/^_+|_+$/g, "")
-        .slice(0, 32);
-      const savedPath = await api.exportCvPdf(
-        previewDocument,
-        activeLayoutIdForExport,
-        pageSize,
-        `Paperpuff_${slug || "Template"}_Sample.pdf`,
-        "Export Sample CV as PDF"
-      );
-      if (savedPath) {
-        onNotify(`Exported sample PDF to ${savedPath}`);
-      }
-    } catch (err) {
-      onNotify(formatApiError(err), "error");
-    } finally {
-      setExporting(false);
-    }
+    const slug = slugifyFilenameSegment(draft?.name ?? activeLayoutIdForExport, 32);
+    await exportPdf({
+      document: previewDocument,
+      layoutId: activeLayoutIdForExport,
+      pageSize,
+      suggestedFileName: `Paperpuff_${slug || "Template"}_Sample.pdf`,
+      dialogTitle: "Export Sample CV as PDF",
+      successMessage: (savedPath) => `Exported sample PDF to ${savedPath}`,
+    });
   };
 
   const activePreviewLabel = draft

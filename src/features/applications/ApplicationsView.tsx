@@ -125,7 +125,7 @@ export function ApplicationsView({
         {applications.length === 0 ? (
           <EmptyState
             title="No applications yet"
-            description="Paste a job vacancy URL to create your first tailored CV, or export a generalistic CV directly from your Profile."
+            description="Paste a job vacancy URL to create your first tailored CV, or export a general-purpose CV directly from your Profile."
             action={
               <div className="row-inline" style={{ justifyContent: "center" }}>
                 <button

@@ -1,24 +1,28 @@
-import type { CvDocument, UserProfile } from "../../types/domain";
+import { hasProfileEntries, type CvDocument, type UserProfile } from "../../types/domain";
 
 /**
  * Returns true when the user's profile contains enough real information to
  * preview and export a general-purpose CV (as opposed to an empty profile).
  */
 export function hasExportableProfileContent(profile: UserProfile): boolean {
-  const customSections = profile.customSections ?? [];
   return (
     Boolean(profile.contact.fullName.trim()) ||
     Boolean(profile.summary.trim()) ||
-    profile.experiences.length > 0 ||
-    profile.education.length > 0 ||
-    profile.skills.length > 0 ||
-    profile.languages.length > 0 ||
-    customSections.some((s) => s.items.length > 0)
+    hasProfileEntries(profile)
   );
 }
 
+function resolveHighlights(highlights: string[], summary: string): string[] {
+  const nonEmpty = highlights.map((h) => h.trim()).filter(Boolean);
+  if (nonEmpty.length > 0) {
+    return nonEmpty;
+  }
+  const trimmedSummary = summary.trim();
+  return trimmedSummary ? [trimmedSummary] : [];
+}
+
 /**
- * Builds a complete, generalistic `CvDocument` directly from the user's master
+ * Builds a complete, general-purpose `CvDocument` directly from the user's master
  * `UserProfile` with every entry included by default and no job-specific tailoring.
  */
 export function buildGeneralCvDocument(profile: UserProfile): CvDocument {
@@ -42,12 +46,7 @@ export function buildGeneralCvDocument(profile: UserProfile): CvDocument {
       startDate: exp.startDate,
       endDate: exp.endDate,
       current: exp.current,
-      highlights:
-        exp.highlights.length > 0
-          ? [...exp.highlights]
-          : exp.summary.trim()
-            ? [exp.summary.trim()]
-            : [],
+      highlights: resolveHighlights(exp.highlights, exp.summary),
       included: true,
     })),
     education: profile.education.map((edu) => ({
@@ -59,7 +58,7 @@ export function buildGeneralCvDocument(profile: UserProfile): CvDocument {
       startDate: edu.startDate,
       endDate: edu.endDate,
       honors: edu.honors,
-      highlights: [...edu.highlights],
+      highlights: edu.highlights.map((h) => h.trim()).filter(Boolean),
       included: true,
     })),
     skills: profile.skills.map((skill) => ({
@@ -87,12 +86,7 @@ export function buildGeneralCvDocument(profile: UserProfile): CvDocument {
         startDate: item.startDate,
         endDate: item.endDate,
         current: item.current,
-        highlights:
-          item.highlights.length > 0
-            ? [...item.highlights]
-            : item.summary.trim()
-              ? [item.summary.trim()]
-              : [],
+        highlights: resolveHighlights(item.highlights, item.summary),
         included: true,
       })),
     })),

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ToastRegion, type ToastMessage } from "./components/ToastRegion";
 import { ApplicationWorkspace } from "./features/applications/ApplicationWorkspace";
 import { ApplicationsView } from "./features/applications/ApplicationsView";
-import { buildGeneralCvDocument } from "./features/general-cv/generalCvBuilder";
 import { GeneralCvView } from "./features/general-cv/GeneralCvView";
+import { useGeneralCvSession } from "./features/general-cv/useGeneralCvSession";
 import { Sidebar, type AppRoute } from "./features/navigation/Sidebar";
 import {
   ImportProfileModal,
@@ -17,6 +17,7 @@ import { CV_LAYOUTS, DEFAULT_LAYOUT_ID } from "./layouts/registry";
 import { api, formatApiError } from "./services/api";
 import {
   createEmptyProfile,
+  hasProfileEntries,
   type ApiKeyStatus,
   type ApplicationRecord,
   type ApplicationStatus,
@@ -24,10 +25,8 @@ import {
   type AppSettings,
   type CustomCvTemplate,
   type CustomCvTemplateInput,
-  type CvDocument,
   type OAuthAccountStatus,
   type OAuthSignInResult,
-  type PageSize,
   type ProviderMetadata,
   type SecurityStatus,
   type UserProfile,
@@ -46,16 +45,10 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>(createEmptyProfile());
-  const [profileRevision, setProfileRevision] = useState(0);
   const [applications, setApplications] = useState<ApplicationSummary[]>([]);
   const [selectedApplication, setSelectedApplication] =
     useState<ApplicationRecord | null>(null);
   const [customTemplates, setCustomTemplates] = useState<CustomCvTemplate[]>([]);
-
-  const [generalCvDraft, setGeneralCvDraft] = useState<CvDocument | null>(null);
-  const [generalCvSyncedRevision, setGeneralCvSyncedRevision] = useState(0);
-  const [generalCvLayoutId, setGeneralCvLayoutId] = useState<string | null>(null);
-  const [generalCvPageSize, setGeneralCvPageSize] = useState<PageSize | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
@@ -81,6 +74,13 @@ export function App() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const generalCv = useGeneralCvSession({
+    profile,
+    defaultLayoutId: settings.defaultLayoutId,
+    defaultPageSize: settings.pageSize,
+    onNotify: notify,
+  });
 
   const refreshApplications = useCallback(async () => {
     const list = await api.listApplications();
@@ -141,27 +141,14 @@ export function App() {
     };
   }, []);
 
-  const profileReady =
-    profile.experiences.length > 0 ||
-    profile.education.length > 0 ||
-    profile.skills.length > 0 ||
-    profile.languages.length > 0 ||
-    (profile.customSections ?? []).some((s) => s.items.length > 0);
-
-  const baseGeneralCv = useMemo(() => buildGeneralCvDocument(profile), [profile]);
-  const activeGeneralCv = generalCvDraft ?? baseGeneralCv;
-  const generalCvCustomized = generalCvDraft !== null;
-  const generalCvOutOfSync =
-    generalCvCustomized && generalCvSyncedRevision !== profileRevision;
-  const effectiveGeneralCvLayoutId = generalCvLayoutId ?? settings.defaultLayoutId;
-  const effectiveGeneralCvPageSize = generalCvPageSize ?? settings.pageSize;
+  const profileReady = hasProfileEntries(profile);
 
   const handleSaveProfile = async (next: UserProfile, customMessage?: string) => {
     setSavingProfile(true);
     try {
       const saved = await api.saveProfile(next);
       setProfile(saved);
-      setProfileRevision((r) => r + 1);
+      generalCv.handleProfileSaved(saved);
       notify(customMessage ?? "Profile saved securely on this device.");
     } catch (err) {
       notify(formatApiError(err), "error");
@@ -169,19 +156,6 @@ export function App() {
     } finally {
       setSavingProfile(false);
     }
-  };
-
-  const handleGeneralCvChange = (next: CvDocument) => {
-    if (!generalCvDraft) {
-      setGeneralCvSyncedRevision(profileRevision);
-    }
-    setGeneralCvDraft(next);
-  };
-
-  const handleResetGeneralCv = () => {
-    setGeneralCvDraft(null);
-    setGeneralCvSyncedRevision(profileRevision);
-    notify("General CV synced with your latest Profile.");
   };
 
   const openImportModal = (tab: ImportInitialTab = "file") => {
@@ -345,9 +319,7 @@ export function App() {
     try {
       await api.deleteCustomTemplate(id);
       await refreshCustomTemplates();
-      if (generalCvLayoutId === id) {
-        setGeneralCvLayoutId(null);
-      }
+      generalCv.handleTemplateDeleted(id);
       if (settings.defaultLayoutId === id) {
         const reloadedSettings = await api.getSettings();
         setSettings(reloadedSettings);
@@ -430,16 +402,16 @@ export function App() {
         ) : route === "general-cv" ? (
           <GeneralCvView
             profile={profile}
-            document={activeGeneralCv}
-            isCustomized={generalCvCustomized}
-            profileOutOfSync={generalCvOutOfSync}
-            layoutId={effectiveGeneralCvLayoutId}
-            pageSize={effectiveGeneralCvPageSize}
+            document={generalCv.document}
+            isCustomized={generalCv.isCustomized}
+            profileOutOfSync={generalCv.profileOutOfSync}
+            layoutId={generalCv.layoutId}
+            pageSize={generalCv.pageSize}
             customTemplates={customTemplates}
-            onDocumentChange={handleGeneralCvChange}
-            onResetToProfile={handleResetGeneralCv}
-            onLayoutChange={setGeneralCvLayoutId}
-            onPageSizeChange={setGeneralCvPageSize}
+            onDocumentChange={generalCv.handleDocumentChange}
+            onResetToProfile={generalCv.handleResetToProfile}
+            onLayoutChange={generalCv.setLayoutId}
+            onPageSizeChange={generalCv.setPageSize}
             onOpenProfile={() => setRoute("profile")}
             onImportCv={() => {
               setRoute("profile");
