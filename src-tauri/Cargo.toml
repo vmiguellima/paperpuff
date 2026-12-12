@@ -37,7 +37,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
 regex = "1"
 sha2 = "0.10"
-jsonwebtoken = "9"
+jsonwebtoken = "10"
 open = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
