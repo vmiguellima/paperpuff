@@ -18,12 +18,13 @@ export function TemplatesTeaserSection() {
       <div className="wrap">
         <div className="section-heading">
           <span className="section-pill">✦ Built-in + AI Template Studio</span>
-          <h2>Pick a layout. Or describe your own.</h2>
+          <h2>Pick a layout. Style every detail. Or describe your own.</h2>
           <p>
-            Start with <strong>Classic Editorial</strong> or the new two-column{" "}
-            <strong>Modern Executive</strong>, customize colors, fonts, and
-            section order visually, or prompt AI to generate a print-safe
-            template with exact PDF parity.
+            Use the same templates across your General CV and tailored
+            applications — start with <strong>Classic Editorial</strong> or
+            two-column <strong>Modern Executive</strong>, adjust colors, fonts,
+            paragraph alignment, and section order visually, or prompt AI for a
+            print-safe template with exact PDF parity.
           </p>
         </div>
 

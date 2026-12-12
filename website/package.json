@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Showcase website for PaperPuff - an open-source desktop app for tailoring CVs honestly.",
+  "description": "Showcase website for PaperPuff - a free, open-source desktop CV builder with honest per-job tailoring.",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

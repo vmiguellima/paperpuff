@@ -13,6 +13,7 @@ import { TemplatesTeaserSection } from "@/components/TemplatesTeaserSection";
 import { siteConfig } from "@/config/site";
 
 const AI_PROVIDERS = [
+  "Zero AI (Offline)",
   "Sign in with ChatGPT",
   "OpenAI API",
   "Anthropic Claude",
@@ -35,25 +36,25 @@ export default function HomePage() {
                 <span className="eyebrow">
                   <i aria-hidden="true" />{" "}
                   <span className="hero-copy-desktop">
-                    Free desktop app for macOS &amp; Windows
+                    Free &amp; open-source CV builder · macOS &amp; Windows
                   </span>
                   <span className="hero-copy-mobile">
-                    Free desktop app · macOS &amp; Windows
+                    Free open-source CV builder · macOS &amp; Win
                   </span>
                 </span>
                 <h1>
-                  One CV for every job?{" "}
-                  <span className="highlight">Bold strategy.</span>
+                  Build your CV once.{" "}
+                  <span className="highlight">Craft it</span> for every job.
                 </h1>
                 <p className="hero-lead">
                   <span className="hero-copy-desktop">
-                    Meet PaperPuff: the friendly desktop app that helps you
-                    tailor your CV to each role, keep track of applications, and
-                    stay entirely yourself.
+                    Meet PaperPuff: the free, local-first CV builder that lets
+                    you design and export a sharp general CV anytime — and
+                    tailor it honestly to each role you apply for.
                   </span>
                   <span className="hero-copy-mobile">
-                    Tailor your CV to each role, track applications, and stay
-                    entirely yourself.
+                    Build a crisp general CV offline — and tailor it honestly to
+                    every job you apply for.
                   </span>
                 </p>
               </div>
@@ -62,8 +63,9 @@ export default function HomePage() {
                 <HeroDownloadCta />
 
                 <p className="proof-line">
-                  <strong>100% still you.</strong> The AI can rephrase. It
-                  can&apos;t invent a secret career as an astronaut.
+                  <strong>100% free &amp; 100% still you.</strong> Build offline
+                  with zero AI — or tailor per role without ever inventing a
+                  secret career as an astronaut.
                 </p>
               </div>
             </div>
@@ -75,19 +77,167 @@ export default function HomePage() {
         {/* Ticker */}
         <div className="ticker" aria-label="Highlights">
           <div className="wrap ticker-inner">
-            <span>Sign in with ChatGPT</span>
+            <span>General CV Builder</span>
+            <b aria-hidden="true">✳</b>
+            <span>Per-Job CV Tailoring</span>
+            <b aria-hidden="true">✳</b>
+            <span>Custom CV Sections</span>
             <b aria-hidden="true">✳</b>
             <span>Guided Skill Check-In</span>
             <b aria-hidden="true">✳</b>
-            <span>Classic &amp; Modern Executive layouts</span>
-            <b aria-hidden="true">✳</b>
-            <span>Custom &amp; AI Template Studio</span>
-            <b aria-hidden="true">✳</b>
-            <span>Prefill from PDF &amp; DOCX</span>
+            <span>Visual &amp; AI Template Studio</span>
             <b aria-hidden="true">✳</b>
             <span>Crisp vector PDF export</span>
           </div>
         </div>
+
+        {/* Two Workflows, One Master Profile */}
+        <section className="workflows-section" id="workflows">
+          <div className="wrap">
+            <div className="section-heading">
+              <span className="section-pill">
+                One Master Profile · Two Calm Workflows
+              </span>
+              <h2>
+                A complete CV builder first. A sharp job tailor whenever you
+                need one.
+              </h2>
+              <p>
+                Keep your full career history in one private local Profile.
+                Export a clean general-purpose CV in seconds, or spin off
+                role-specific versions without duplicating files across folders.
+              </p>
+            </div>
+
+            <div className="workflows-grid">
+              <article className="workflow-card">
+                <div className="workflow-card-top">
+                  <span className="workflow-badge is-builder">
+                    01 · General CV Builder
+                  </span>
+                  <span className="workflow-meta">
+                    No AI or job link required
+                  </span>
+                </div>
+                <h3>Build &amp; export a polished CV anytime.</h3>
+                <p className="workflow-lead">
+                  Just need an up-to-date resume for your portfolio, networking,
+                  or a recruiter intro? Build directly from your saved Profile
+                  with zero prompts or subscriptions.
+                </p>
+                <ul className="workflow-list">
+                  <li>
+                    <span className="wf-check is-pink" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Prefill in 10 seconds</strong> from an existing
+                      PDF, DOCX, TXT, or pasted text.
+                    </span>
+                  </li>
+                  <li>
+                    <span className="wf-check is-pink" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Add Custom Sections</strong> — Open Source,
+                      Projects, Publications, Certifications, Volunteering,
+                      Speaking, or Awards.
+                    </span>
+                  </li>
+                  <li>
+                    <span className="wf-check is-pink" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Curate without overwriting</strong> — toggle
+                      entries, reorder bullets, tweak wording locally, and sync
+                      from Profile anytime.
+                    </span>
+                  </li>
+                  <li>
+                    <span className="wf-check is-pink" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Export crisp vector PDFs</strong> in A4 or US
+                      Letter with exact live-preview parity.
+                    </span>
+                  </li>
+                </ul>
+                <div className="workflow-foot">
+                  <span>100% offline capable</span>
+                  <Link className="feature-link" href="/templates">
+                    Explore layouts →
+                  </Link>
+                </div>
+              </article>
+
+              <article className="workflow-card is-tailor">
+                <div className="workflow-card-top">
+                  <span className="workflow-badge is-tailor">
+                    02 · Tailor &amp; Craft per Job
+                  </span>
+                  <span className="workflow-meta is-pink">
+                    Strict anti-hallucination
+                  </span>
+                </div>
+                <h3>Adapt your CV to every role — honestly.</h3>
+                <p className="workflow-lead">
+                  Found a role you care about? Paste the job link or description
+                  and craft a targeted version that highlights your most
+                  relevant verified work.
+                </p>
+                <ul className="workflow-list">
+                  <li>
+                    <span className="wf-check is-blue" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Guided Skill Check-In</strong> asks about
+                      unmentioned skills from the job before tailoring so real
+                      skills aren&apos;t missed.
+                    </span>
+                  </li>
+                  <li>
+                    <span className="wf-check is-blue" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Deterministic Rust Grounding</strong> anchors
+                      every role, date, skill, and custom item to your Profile —
+                      blocking invented claims.
+                    </span>
+                  </li>
+                  <li>
+                    <span className="wf-check is-blue" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Transparent Fact Check</strong> separates matched
+                      strengths from genuine vacancy gaps for interview prep.
+                    </span>
+                  </li>
+                  <li>
+                    <span className="wf-check is-blue" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span>
+                      <strong>Frozen Application Snapshots</strong> save the
+                      exact CV version, status, date, and notes per role.
+                    </span>
+                  </li>
+                </ul>
+                <div className="workflow-foot">
+                  <span>ChatGPT, Claude, Gemini, Ollama, or Offline</span>
+                  <a className="feature-link" href="#skill-check-in">
+                    Try Skill Check-In →
+                  </a>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
 
         {/* Real Product Screenshots Showcase */}
         <ProductShowcase />
@@ -98,30 +248,55 @@ export default function HomePage() {
         {/* Short CV Templates & AI Studio Teaser */}
         <TemplatesTeaserSection />
 
-        {/* Bring Your ChatGPT / Connect AI in One Click */}
+        {/* AI Options: Offline, 1-Click ChatGPT, or BYOK */}
         <ConnectAiSection />
 
         {/* Features */}
         <section className="content-section" id="features">
           <div className="wrap">
             <div className="section-heading">
-              <h2>Your job hunt, less all-over-the-place.</h2>
+              <h2>Everything you need to build, tailor, and track.</h2>
               <p>
-                One place for the details you always reuse, the CVs you tailor,
-                and the applications you don&apos;t want to forget.
+                One calm desktop workspace for your reusable master Profile,
+                General CV exports, role-specific CVs, and tracked applications.
               </p>
             </div>
 
             <div className="features">
               <article className="feature">
                 <span className="feature-icon" aria-hidden="true">
+                  ▤
+                </span>
+                <h3>Build a General CV offline</h3>
+                <p>
+                  Preview, toggle entries, reorder highlights, and export a
+                  clean general-purpose PDF directly from your master Profile —
+                  zero AI or target job required.
+                </p>
+              </article>
+
+              <article className="feature">
+                <span className="feature-icon" aria-hidden="true">
+                  ✦
+                </span>
+                <h3>Custom CV sections built in</h3>
+                <p>
+                  Go beyond work history with Open Source, Projects,
+                  Publications, Certifications, Volunteering, Speaking, Awards,
+                  or your own custom sections — supported in General CV, AI
+                  tailoring, and PDF export.
+                </p>
+              </article>
+
+              <article className="feature">
+                <span className="feature-icon" aria-hidden="true">
                   ✎
                 </span>
-                <h3>Make it fit the role</h3>
+                <h3>Tailor honestly to each role</h3>
                 <p>
-                  Start with your real experience and a job listing URL.
-                  PaperPuff highlights your most relevant details and flags real
-                  vacancy gaps separately - never inventing qualifications.
+                  Paste a job listing URL or description to emphasize your most
+                  relevant experience while flagging genuine vacancy gaps
+                  separately — never inventing qualifications.
                 </p>
               </article>
 
@@ -129,12 +304,16 @@ export default function HomePage() {
                 <span className="feature-icon" aria-hidden="true">
                   ☻
                 </span>
-                <h3>Style &amp; edit before it leaves</h3>
+                <h3>Style &amp; align before it leaves</h3>
                 <p>
                   Switch between Classic Editorial, two-column Modern Executive,
-                  or your own custom &amp; AI-styled templates, tweak any bullet
-                  side by side, and export a crisp vector PDF.
+                  or custom &amp; AI-styled templates, adjust paragraph
+                  alignment, edit bullets side by side, and export crisp vector
+                  PDFs.
                 </p>
+                <Link className="feature-link" href="/templates">
+                  Try the Template Studio →
+                </Link>
               </article>
 
               <article className="feature">
@@ -158,9 +337,9 @@ export default function HomePage() {
                 </span>
                 <h3>Skip retyping your career</h3>
                 <p>
-                  Drop an existing PDF, Word (.docx), or text CV - or paste your
-                  resume - to prefill your profile in seconds and review every
-                  field before saving.
+                  Drop an existing PDF, Word (.docx), or text CV — or paste your
+                  resume — to prefill your master Profile (including custom
+                  sections) in seconds.
                 </p>
               </article>
             </div>
@@ -174,38 +353,41 @@ export default function HomePage() {
         <section className="how" id="how">
           <div className="wrap">
             <div className="section-heading">
-              <h2>From &ldquo;maybe I should apply&rdquo; to PDF.</h2>
+              <h2>From blank page (or old PDF) to ready-to-send.</h2>
               <p>
-                PaperPuff keeps the process short, reviewable, and grounded in
-                your actual experience.
+                PaperPuff keeps both general CV building and per-job tailoring
+                short, reviewable, and grounded in your real career.
               </p>
             </div>
 
             <div className="steps">
               <article className="step">
                 <span className="step-num">1</span>
-                <h3>Prefill or save once</h3>
+                <h3>Prefill or build once</h3>
                 <p>
-                  Upload an existing PDF/DOCX CV or paste text to prefill your
-                  work history, education, skills, and languages locally.
+                  Upload an existing PDF/DOCX CV or enter your work history,
+                  education, skills, languages, and custom sections locally into
+                  your encrypted Profile.
                 </p>
               </article>
 
               <article className="step">
                 <span className="step-num">2</span>
-                <h3>Scan, check in &amp; tailor</h3>
+                <h3>Export general — or tailor per job</h3>
                 <p>
-                  Paste a vacancy URL, confirm any forgotten skills in a quick
-                  check-in, and generate a tailored CV grounded in your profile.
+                  Curate and export a clean General CV immediately offline, or
+                  paste a job posting, run a quick skill check-in, and craft a
+                  grounded role-specific version.
                 </p>
               </article>
 
               <article className="step">
                 <span className="step-num">3</span>
-                <h3>Review and send</h3>
+                <h3>Style, export &amp; track</h3>
                 <p>
-                  Edit the CV side by side with a live preview, export a clean
-                  PDF, and track every status in one calm workspace.
+                  Edit inline beside a live A4 or Letter preview, pick any
+                  template, export a crisp vector PDF, and track every
+                  application in one calm workspace.
                 </p>
               </article>
             </div>
@@ -218,8 +400,8 @@ export default function HomePage() {
             <div className="privacy-heading">
               <h2>Your story stays yours.</h2>
               <p>
-                A job application app should help with your information, not
-                quietly collect it.
+                A CV builder should help with your career information, not lock
+                it behind a subscription or quietly collect it.
               </p>
             </div>
 
@@ -231,8 +413,9 @@ export default function HomePage() {
                 <div>
                   <h3>Local-first &amp; encrypted at rest</h3>
                   <p>
-                    Your profile and application history live on your device in
-                    an AES-256-GCM encrypted SQLite database.
+                    Your master Profile, custom templates, and application
+                    history live on your device in an AES-256-GCM encrypted
+                    SQLite database.
                   </p>
                 </div>
               </article>
@@ -244,9 +427,9 @@ export default function HomePage() {
                 <div>
                   <h3>Secrets stored securely</h3>
                   <p>
-                    ChatGPT OAuth tokens and AI API keys are kept strictly in
-                    macOS Keychain or Windows Credential Manager - never written
-                    to plain files.
+                    Optional ChatGPT OAuth tokens and AI API keys are kept
+                    strictly in macOS Keychain or Windows Credential Manager —
+                    never written to plain files.
                   </p>
                 </div>
               </article>
@@ -258,8 +441,8 @@ export default function HomePage() {
                 <div>
                   <h3>No CV fiction</h3>
                   <p>
-                    PaperPuff can phrase and prioritize your saved experience,
-                    and automatically strips any unverified skills or
+                    When you tailor for a role, PaperPuff prioritizes your saved
+                    experience and automatically strips any unverified skills or
                     qualifications.
                   </p>
                 </div>
@@ -276,12 +459,13 @@ export default function HomePage() {
                 Open source. <span>Your call.</span>
               </h2>
               <p>
-                PaperPuff is built in the open with Tauri and Rust. Sign in with
-                ChatGPT in one click, bring your own API key, or run the
-                built-in offline matcher with zero accounts.
+                PaperPuff is free, MIT-licensed software built in the open with
+                Tauri and Rust. Build general CVs completely offline, or plug in
+                ChatGPT, Claude, Gemini, Ollama, or the built-in offline matcher
+                to tailor per role.
               </p>
 
-              <div className="provider-pills" aria-label="Supported providers">
+              <div className="provider-pills" aria-label="Supported modes and providers">
                 {AI_PROVIDERS.map((name) => (
                   <span key={name} className="provider-pill">
                     {name}
@@ -304,38 +488,44 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="code-card" aria-label="Example configuration preview">
+            <div
+              className="code-card"
+              aria-label="Example configuration preview"
+            >
               <div className="code-top" aria-hidden="true">
                 <i />
                 <i />
                 <i />
               </div>
               <div className="code-line">
-                <span className="pink">auth</span> ={" "}
-                <span className="lime">&quot;Sign in with ChatGPT or API key&quot;</span>
-              </div>
-              <div className="code-line">
-                <span className="pink">profile</span> ={" "}
-                <span className="lime">&quot;your real experience&quot;</span>
-              </div>
-              <div className="code-line">
-                <span className="pink">job</span> ={" "}
+                <span className="pink">workflows</span> ={" "}
                 <span className="lime">
-                  &quot;the one you&apos;re applying for&quot;
+                  [&quot;General CV Builder&quot;, &quot;Per-Job Tailoring&quot;]
                 </span>
               </div>
               <div className="code-line">
-                <span className="pink">secrets</span> ={" "}
-                <span className="lime">&quot;OS credential store&quot;</span>
+                <span className="pink">custom_sections</span> ={" "}
+                <span className="lime">
+                  [&quot;Open Source&quot;, &quot;Projects&quot;, &quot;Publications&quot;]
+                </span>
+              </div>
+              <div className="code-line">
+                <span className="pink">ai_required</span> ={" "}
+                <span className="lime">false</span>
+              </div>
+              <div className="code-line">
+                <span className="pink">storage</span> ={" "}
+                <span className="lime">&quot;AES-256-GCM local SQLite&quot;</span>
               </div>
               <div className="code-line">
                 <span className="blue">
-                  {"//"} no invented astronaut career
+                  {"//"} no paywalled PDFs, no invented astronaut career
                 </span>
               </div>
               <div className="code-note">
-                Your profile stays encrypted on your computer. AI requests go
-                directly to the provider you choose.
+                Your Profile stays encrypted on your computer. Build offline
+                forever, or send optional tailoring requests directly to the AI
+                provider you choose.
               </div>
             </div>
           </div>
@@ -351,9 +541,9 @@ export default function HomePage() {
                 </span>
                 <h2>Keep the puff caffeinated.</h2>
                 <p>
-                  PaperPuff is free, open source, and has no subscriptions or
-                  tracking. If it saves you time or helps you land an interview,
-                  supporting the project means the world.
+                  PaperPuff is free, open source, and has no subscriptions,
+                  watermarks, or tracking. If it saves you time or helps you
+                  land an interview, supporting the project means the world.
                 </p>
               </div>
               <div className="support-actions">
@@ -382,10 +572,11 @@ export default function HomePage() {
               width={112}
               height={111}
             />
-            <h2>Ready for calmer job applications?</h2>
+            <h2>Ready to build your best CV?</h2>
             <p>
-              Download PaperPuff for macOS or Windows, connect your ChatGPT
-              account in one click, and export clean PDFs for every role.
+              Download PaperPuff free for macOS or Windows — design and export
+              your general CV offline today, and tailor it honestly for every
+              role you apply to.
             </p>
             <div className="final-actions">
               <a className="button" href="#download">
@@ -407,10 +598,11 @@ export default function HomePage() {
             </span>
           </a>
           <p>
-            Made for real people, real experience, and slightly less stressful
-            applications.
+            Free, open-source CV builder &amp; honest job tailor — made for real
+            people and real experience.
           </p>
           <nav className="footer-links" aria-label="Footer navigation">
+            <a href="#workflows">Builder &amp; Tailor</a>
             <a href="#download">Download</a>
             <Link href="/templates">Templates</Link>
             <Link href="/applications">Applications</Link>

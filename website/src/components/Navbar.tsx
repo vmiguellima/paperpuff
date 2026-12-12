@@ -23,11 +23,11 @@ export function Navbar({ isSubpage = false }: NavbarProps) {
   const normalizedPath = (pathname || "/").replace(/\/+$/, "") || "/";
 
   const navItems = [
-    { href: isSubpage ? "/#showcase" : "#showcase", label: "See the app", isRoute: false },
+    { href: isSubpage ? "/#workflows" : "#workflows", label: "Builder & Tailor", isRoute: false },
+    { href: isSubpage ? "/#showcase" : "#showcase", label: "Workspace", isRoute: false },
     { href: "/templates", label: "Templates", isRoute: true },
     { href: "/applications", label: "Applications", isRoute: true },
-    { href: isSubpage ? "/#connect-ai" : "#connect-ai", label: "Connect AI", isRoute: false },
-    { href: isSubpage ? "/#features" : "#features", label: "Features", isRoute: false },
+    { href: isSubpage ? "/#connect-ai" : "#connect-ai", label: "AI Options", isRoute: false },
     { href: isSubpage ? "/#privacy" : "#privacy", label: "Privacy", isRoute: false },
   ];
 

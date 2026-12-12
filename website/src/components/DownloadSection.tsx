@@ -186,8 +186,8 @@ export function DownloadSection() {
           </span>
           <h2>Download PaperPuff in one click.</h2>
           <p>
-            No account, no subscription, and no developer tools needed. Pick
-            your computer and start tailoring in under a minute.
+            No account, no subscription, and no watermarks. Pick your computer
+            and start building or tailoring your CV in under a minute.
           </p>
         </div>
 

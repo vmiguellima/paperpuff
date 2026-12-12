@@ -1215,6 +1215,14 @@ section {
   background: #f8ffe0;
 }
 
+.feature:nth-child(5) {
+  background: #fff6e8;
+}
+
+.feature:nth-child(6) {
+  background: #fff0f8;
+}
+
 .feature-icon {
   display: grid;
   place-items: center;
@@ -2307,11 +2315,12 @@ footer {
     gap: 28px;
   }
   .hero {
-    padding: 44px 0 86px;
+    padding: 28px 0 86px;
   }
   .hero-art {
+    order: -1;
     width: min(640px, 100%);
-    margin: 12px auto 0;
+    margin: 4px auto 0;
     min-height: 465px;
   }
   .source-grid {
@@ -2366,12 +2375,17 @@ footer {
   .hero-copy-mobile {
     display: inline;
   }
-  .hero-intro {
+  .hero-art {
     order: 1;
+    margin: 8px auto 6px;
+    min-height: 378px;
+  }
+  .hero-intro {
+    order: 2;
     position: relative;
     z-index: 2;
     text-align: center;
-    padding: 2px 0 4px;
+    padding: 6px 0 4px;
   }
   .hero-intro .eyebrow {
     padding: 5px 12px;
@@ -2398,11 +2412,6 @@ footer {
     line-height: 1.52;
     max-width: 320px;
     margin: 0 auto;
-  }
-  .hero-art {
-    order: 2;
-    margin: 4px auto 0;
-    min-height: 378px;
   }
   .hero-footer-copy {
     order: 3;
@@ -5501,6 +5510,415 @@ footer {
   }
   .checkin-summary-top {
     flex-direction: column;
+  }
+}
+
+/* Dual-Mode Vibrant Hero Builder Controls & Mini CV Sheet */
+.hero-builder-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.hero-builder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1.5px solid #d7d4e2;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.hero-builder-chip.is-on {
+  border-color: var(--blue);
+  background: #eef4ff;
+  color: var(--navy);
+}
+
+.hero-builder-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  border: 1.5px solid #c3bfd1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 900;
+  color: transparent;
+  flex: none;
+}
+
+.hero-builder-chip.is-on .hero-builder-dot {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.hero-builder-layout-wrap {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #ecebf3;
+}
+
+.hero-layout-switch {
+  display: inline-flex;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #dce1f0;
+  padding: 2px;
+  background: #f4f6fc;
+}
+
+.hero-layout-btn {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.hero-layout-btn.is-active {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.hero-cv-head-row {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.hero-cv-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hero-cv-meta {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--blue);
+}
+
+.hero-mini-sheet {
+  border: 1px solid #e5e8f4;
+  background: #fcfdff;
+  border-radius: 9px;
+  padding: 8px 9px;
+  margin-bottom: 10px;
+  flex: 1;
+  color: #1e2436;
+}
+
+.hero-sheet-top {
+  border-bottom: 1.5px solid var(--navy);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.hero-sheet-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.15;
+}
+
+.hero-sheet-name.is-serif {
+  font-family: Georgia, "Liberation Serif", serif;
+  font-size: 10.5px;
+}
+
+.hero-sheet-sub {
+  font-size: 8px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+
+.hero-sheet-sec {
+  margin-bottom: 5px;
+}
+
+.hero-sheet-sec:last-child {
+  margin-bottom: 0;
+}
+
+.hero-sheet-h {
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--navy);
+  border-bottom: 1px solid #e2e6f2;
+  padding-bottom: 1px;
+}
+
+.hero-sheet-h.is-bar {
+  color: var(--blue);
+  border-bottom: 0;
+  border-left: 2px solid var(--blue);
+  padding: 0 0 0 4px;
+}
+
+.hero-sheet-sec p {
+  margin: 2px 0 0;
+  font-size: 8.8px;
+  line-height: 1.32;
+  color: #334155;
+}
+
+.hero-sheet-empty {
+  margin: 8px 0 0;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.hero-sheet-grid {
+  display: grid;
+  grid-template-columns: 0.42fr 0.58fr;
+  gap: 7px;
+}
+
+.hero-sheet-aside {
+  background: #eef4ff;
+  border: 1px solid #d6e4ff;
+  border-radius: 6px;
+  padding: 6px 5px;
+}
+
+.hero-sheet-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.hero-sheet-pills span {
+  background: #ffffff;
+  color: var(--blue);
+  font-size: 7.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.hero-tailor-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 14px;
+  background: #fff4fa;
+  border-bottom: 1px solid #f7cde2;
+}
+
+.hero-tailor-strip-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #b3085d;
+}
+
+.hero-tailor-role-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hero-tailor-role-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.hero-tailor-role-pill:hover {
+  color: var(--navy);
+  background: rgba(16, 31, 79, 0.06);
+}
+
+.hero-tailor-role-pill.is-active {
+  background: var(--navy);
+  color: #ffffff;
+}
+
+/* Two Workflows, One Master Profile Section */
+.workflows-section {
+  padding: 88px 0 20px;
+}
+
+.workflows-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.workflow-card {
+  background: var(--paper);
+  border: 2px solid var(--navy);
+  border-radius: 24px;
+  padding: 30px 28px;
+  box-shadow: 0 7px 0 rgba(16, 31, 79, 0.1);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.workflow-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 0 rgba(16, 31, 79, 0.13);
+}
+
+.workflow-card.is-tailor {
+  background: #fffdf9;
+}
+
+.workflow-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.workflow-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--navy);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.workflow-badge.is-builder {
+  background: var(--lime);
+}
+
+.workflow-badge.is-tailor {
+  background: #ffe6f2;
+}
+
+.workflow-meta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.workflow-meta.is-pink {
+  color: var(--pink-dark);
+}
+
+.workflow-card h3 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--navy);
+}
+
+.workflow-lead {
+  margin: 0 0 20px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4c5169;
+}
+
+.workflow-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 22px;
+  display: grid;
+  gap: 11px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #272c43;
+}
+
+.workflow-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wf-check {
+  font-weight: 900;
+  line-height: 1.4;
+  flex: none;
+}
+
+.wf-check.is-pink {
+  color: var(--pink);
+}
+
+.wf-check.is-blue {
+  color: var(--blue);
+}
+
+.workflow-foot {
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.workflow-foot .feature-link {
+  margin-top: 0;
+}
+
+@media (max-width: 860px) {
+  .workflows-section {
+    padding: 64px 0 12px;
+  }
+  .workflows-grid {
+    grid-template-columns: 1fr;
+  }
+  .workflow-card {
+    padding: 24px 20px;
+  }
+}
+
+@media (max-width: 740px) {
+  .hero-builder-chip {
+    padding: 3px 6px;
+    font-size: 9px;
+  }
+  .hero-mini-sheet {
+    padding: 6px 7px;
+  }
+  .hero-sheet-name {
+    font-size: 10px;
+  }
+  .hero-sheet-sec p {
+    font-size: 8px;
+  }
+  .hero-tailor-strip {
+    padding: 6px 10px;
   }
 }
 
