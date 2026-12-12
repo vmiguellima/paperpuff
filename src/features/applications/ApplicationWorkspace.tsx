@@ -10,8 +10,9 @@ import type {
   JobPosting,
   PageSize,
 } from "../../types/domain";
-import { CvEditorPanel } from "./CvEditorPanel";
-import { CvPreviewPanel } from "./CvPreviewPanel";
+import { CvEditorPanel } from "../cv/CvEditorPanel";
+import { CvPreviewPanel } from "../cv/CvPreviewPanel";
+import { usePdfExport } from "../cv/usePdfExport";
 import { GroundingPanel } from "./GroundingPanel";
 import { JobDetailsPanel } from "./JobDetailsPanel";
 
@@ -50,7 +51,7 @@ export function ApplicationWorkspace({
   const [savingCv, setSavingCv] = useState(false);
   const [savingDetails, setSavingDetails] = useState(false);
   const [retailoring, setRetailoring] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, exportPdf } = usePdfExport(onNotify);
 
   useEffect(() => {
     setCvDraft(application.tailoredCv);
@@ -113,27 +114,18 @@ export function ApplicationWorkspace({
   };
 
   const handleExportPdf = async () => {
-    setExporting(true);
-    try {
-      const fileName = buildSuggestedPdfFilename(
-        cvDraft.contact.fullName,
-        jobDraft.company,
-        jobDraft.title
-      );
-      const savedPath = await api.exportCvPdf(
-        cvDraft,
-        layoutId,
-        pageSize,
-        fileName
-      );
-      if (savedPath) {
-        onNotify(`Exported PDF to ${savedPath}`);
-      }
-    } catch (err) {
-      onNotify(formatApiError(err), "error");
-    } finally {
-      setExporting(false);
-    }
+    const fileName = buildSuggestedPdfFilename(
+      cvDraft.contact.fullName,
+      jobDraft.company,
+      jobDraft.title
+    );
+    await exportPdf({
+      document: cvDraft,
+      layoutId,
+      pageSize,
+      suggestedFileName: fileName,
+      successMessage: (savedPath) => `Exported PDF to ${savedPath}`,
+    });
   };
 
   return (

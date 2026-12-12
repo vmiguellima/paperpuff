@@ -1,13 +1,19 @@
 import paperpuffLogo from "../../assets/paperpuff-logo.png";
 import {
   IconBriefcase,
+  IconFileText,
   IconPalette,
   IconSettings,
   IconUser,
 } from "../../components/Icons";
 import type { SecurityStatus } from "../../types/domain";
 
-export type AppRoute = "applications" | "profile" | "templates" | "settings";
+export type AppRoute =
+  | "applications"
+  | "general-cv"
+  | "profile"
+  | "templates"
+  | "settings";
 
 interface SidebarProps {
   activeRoute: AppRoute;
@@ -53,6 +59,19 @@ export function Sidebar({
             </span>
             <span className="nav-count" aria-label={`${applicationCount} applications`}>
               {applicationCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            id="nav-general-cv"
+            className="nav-item"
+            aria-current={activeRoute === "general-cv" ? "page" : undefined}
+            onClick={() => onNavigate("general-cv")}
+          >
+            <span className="nav-item-left">
+              <IconFileText size={16} />
+              <span>General CV</span>
             </span>
           </button>
 

@@ -1,12 +1,13 @@
-import type {
-  ContactInfo,
-  CustomSection,
-  CustomSectionItem,
-  EducationItem,
-  ExperienceItem,
-  LanguageItem,
-  SkillItem,
-  UserProfile,
+import {
+  hasProfileEntries,
+  type ContactInfo,
+  type CustomSection,
+  type CustomSectionItem,
+  type EducationItem,
+  type ExperienceItem,
+  type LanguageItem,
+  type SkillItem,
+  type UserProfile,
 } from "../../types/domain";
 
 export type ImportMergeMode = "merge" | "replace";
@@ -39,11 +40,7 @@ export function hasAnyProfileData(profile: UserProfile): boolean {
   return (
     hasAnyContactData(profile.contact) ||
     profile.summary.trim().length > 0 ||
-    profile.experiences.length > 0 ||
-    profile.education.length > 0 ||
-    profile.skills.length > 0 ||
-    profile.languages.length > 0 ||
-    (profile.customSections ?? []).some((s) => s.items.length > 0)
+    hasProfileEntries(profile)
   );
 }
 

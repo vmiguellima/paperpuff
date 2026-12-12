@@ -9,10 +9,16 @@ import type {
 interface CvEditorPanelProps {
   cv: CvDocument;
   onChange: (next: CvDocument) => void;
+  mode?: "tailored" | "general";
 }
 
-export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
+export function CvEditorPanel({
+  cv,
+  onChange,
+  mode = "tailored",
+}: CvEditorPanelProps) {
   const customSections = cv.customSections ?? [];
+  const isGeneral = mode === "general";
 
   const updateExp = (sourceId: string, patch: Partial<TailoredExperience>) => {
     onChange({
@@ -102,17 +108,25 @@ export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
       <div className="entry-card">
         <h3>Header & Summary</h3>
         <div className="field">
-          <label htmlFor="cv-target-role">Target role headline</label>
+          <label htmlFor="cv-target-role">
+            {isGeneral ? "Professional headline" : "Target role headline"}
+          </label>
           <input
             id="cv-target-role"
             className="input"
             value={cv.targetRole}
             onChange={(e) => onChange({ ...cv, targetRole: e.target.value })}
-            placeholder="e.g., Senior Frontend Engineer"
+            placeholder={
+              isGeneral
+                ? "e.g., Senior Software Engineer"
+                : "e.g., Senior Frontend Engineer"
+            }
           />
         </div>
         <div className="field">
-          <label htmlFor="cv-summary">Tailored professional summary</label>
+          <label htmlFor="cv-summary">
+            {isGeneral ? "Professional summary" : "Tailored professional summary"}
+          </label>
           <textarea
             id="cv-summary"
             className="textarea"
@@ -128,7 +142,9 @@ export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
           <div>
             <h3>Experience</h3>
             <p className="text-muted">
-              Toggle entries on/off, reorder relevance, or refine wording of highlights.
+              {isGeneral
+                ? "Toggle entries on/off, reorder them, or refine highlights for this export."
+                : "Toggle entries on/off, reorder relevance, or refine wording of highlights."}
             </p>
           </div>
           <div className="item-list">
@@ -228,7 +244,9 @@ export function CvEditorPanel({ cv, onChange }: CvEditorPanelProps) {
           <div>
             <h3>Custom Sections</h3>
             <p className="text-muted">
-              Toggle sections or entries on/off, reorder them, or fine-tune tailored highlights.
+              {isGeneral
+                ? "Toggle sections or entries on/off, reorder them, or refine highlights for this export."
+                : "Toggle sections or entries on/off, reorder them, or fine-tune tailored highlights."}
             </p>
           </div>
           <div className="item-list">

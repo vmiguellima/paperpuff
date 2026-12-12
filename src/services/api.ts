@@ -218,10 +218,11 @@ export const api = {
     cv: CvDocument,
     layoutId: string,
     pageSize: PageSize,
-    suggestedFileName: string
+    suggestedFileName: string,
+    dialogTitle = "Export Tailored CV as PDF"
   ): Promise<string | null> => {
     const selectedPath = await save({
-      title: "Export Tailored CV as PDF",
+      title: dialogTitle,
       defaultPath: suggestedFileName,
       filters: [{ name: "PDF Document", extensions: ["pdf"] }],
     });
@@ -237,14 +238,27 @@ export const api = {
   },
 };
 
-export function buildSuggestedPdfFilename(fullName: string, company: string, role: string): string {
-  const slug = (s: string) =>
-    s
-      .trim()
-      .replace(/[^a-zA-Z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 32);
+export function slugifyFilenameSegment(value: string, maxLength = 32): string {
+  return value
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, maxLength)
+    .replace(/^_+|_+$/g, "");
+}
 
-  const parts = [slug(fullName), slug(company), slug(role)].filter(Boolean);
+export function buildSuggestedPdfFilename(fullName: string, company: string, role: string): string {
+  const parts = [
+    slugifyFilenameSegment(fullName, 32),
+    slugifyFilenameSegment(company, 32),
+    slugifyFilenameSegment(role, 32),
+  ].filter(Boolean);
   return `${parts.join("_") || "Paperpuff_CV"}.pdf`;
+}
+
+export function buildGeneralCvPdfFilename(fullName: string): string {
+  const slug = slugifyFilenameSegment(fullName, 48);
+  return `${slug ? `${slug}_CV` : "Paperpuff_CV"}.pdf`;
 }

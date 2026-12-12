@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Select } from "../components/Select";
-import { CvEditorPanel } from "../features/applications/CvEditorPanel";
+import { CvEditorPanel } from "../features/cv/CvEditorPanel";
 import { GroundingPanel } from "../features/applications/GroundingPanel";
 import { SettingsView } from "../features/settings/SettingsView";
 import { ClassicEditorialLayout } from "../layouts/classic-editorial/ClassicEditorialLayout";

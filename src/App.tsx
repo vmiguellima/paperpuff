@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ToastRegion, type ToastMessage } from "./components/ToastRegion";
 import { ApplicationWorkspace } from "./features/applications/ApplicationWorkspace";
 import { ApplicationsView } from "./features/applications/ApplicationsView";
+import { GeneralCvView } from "./features/general-cv/GeneralCvView";
+import { useGeneralCvSession } from "./features/general-cv/useGeneralCvSession";
 import { Sidebar, type AppRoute } from "./features/navigation/Sidebar";
 import {
   ImportProfileModal,
@@ -15,6 +17,7 @@ import { CV_LAYOUTS, DEFAULT_LAYOUT_ID } from "./layouts/registry";
 import { api, formatApiError } from "./services/api";
 import {
   createEmptyProfile,
+  hasProfileEntries,
   type ApiKeyStatus,
   type ApplicationRecord,
   type ApplicationStatus,
@@ -71,6 +74,13 @@ export function App() {
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const generalCv = useGeneralCvSession({
+    profile,
+    defaultLayoutId: settings.defaultLayoutId,
+    defaultPageSize: settings.pageSize,
+    onNotify: notify,
+  });
 
   const refreshApplications = useCallback(async () => {
     const list = await api.listApplications();
@@ -131,18 +141,14 @@ export function App() {
     };
   }, []);
 
-  const profileReady =
-    profile.experiences.length > 0 ||
-    profile.education.length > 0 ||
-    profile.skills.length > 0 ||
-    profile.languages.length > 0 ||
-    (profile.customSections ?? []).some((s) => s.items.length > 0);
+  const profileReady = hasProfileEntries(profile);
 
   const handleSaveProfile = async (next: UserProfile, customMessage?: string) => {
     setSavingProfile(true);
     try {
       const saved = await api.saveProfile(next);
       setProfile(saved);
+      generalCv.handleProfileSaved(saved);
       notify(customMessage ?? "Profile saved securely on this device.");
     } catch (err) {
       notify(formatApiError(err), "error");
@@ -313,6 +319,7 @@ export function App() {
     try {
       await api.deleteCustomTemplate(id);
       await refreshCustomTemplates();
+      generalCv.handleTemplateDeleted(id);
       if (settings.defaultLayoutId === id) {
         const reloadedSettings = await api.getSettings();
         setSettings(reloadedSettings);
@@ -382,6 +389,7 @@ export function App() {
             applications={applications}
             profileReady={profileReady}
             onNewApplication={() => setTailorModalOpen(true)}
+            onOpenGeneralCv={() => setRoute("general-cv")}
             onOpenProfile={() => setRoute("profile")}
             onImportCv={() => {
               setRoute("profile");
@@ -391,12 +399,34 @@ export function App() {
             onStatusChange={handleQuickStatusChange}
             onDeleteApplication={handleDeleteApplication}
           />
+        ) : route === "general-cv" ? (
+          <GeneralCvView
+            profile={profile}
+            document={generalCv.document}
+            isCustomized={generalCv.isCustomized}
+            profileOutOfSync={generalCv.profileOutOfSync}
+            layoutId={generalCv.layoutId}
+            pageSize={generalCv.pageSize}
+            customTemplates={customTemplates}
+            onDocumentChange={generalCv.handleDocumentChange}
+            onResetToProfile={generalCv.handleResetToProfile}
+            onLayoutChange={generalCv.setLayoutId}
+            onPageSizeChange={generalCv.setPageSize}
+            onOpenProfile={() => setRoute("profile")}
+            onImportCv={() => {
+              setRoute("profile");
+              openImportModal("file");
+            }}
+            onOpenTemplates={() => setRoute("templates")}
+            onNotify={notify}
+          />
         ) : route === "profile" ? (
           <ProfileView
             profile={profile}
             saving={savingProfile}
             onSave={(next) => handleSaveProfile(next)}
             onOpenImport={openImportModal}
+            onOpenGeneralCv={() => setRoute("general-cv")}
           />
         ) : route === "templates" ? (
           <TemplatesView

@@ -1,4 +1,8 @@
 import type { CvDocument, UserProfile } from "../../types/domain";
+import {
+  buildGeneralCvDocument,
+  hasExportableProfileContent,
+} from "../cv/cvDocumentBuilder";
 
 const SAMPLE_PREVIEW_CV: CvDocument = {
   contact: {
@@ -100,83 +104,9 @@ const SAMPLE_PREVIEW_CV: CvDocument = {
  * realistic sample CV when the profile has no entries yet.
  */
 export function buildPreviewCvDocument(profile: UserProfile): CvDocument {
-  const customSections = profile.customSections ?? [];
-  const hasContent =
-    Boolean(profile.contact.fullName.trim()) ||
-    profile.experiences.length > 0 ||
-    profile.education.length > 0 ||
-    profile.skills.length > 0 ||
-    customSections.some((s) => s.items.length > 0);
-
-  if (!hasContent) {
+  if (!hasExportableProfileContent(profile)) {
     return SAMPLE_PREVIEW_CV;
   }
 
-  return {
-    contact: { ...profile.contact },
-    targetRole: profile.contact.headline || "",
-    summary: profile.summary,
-    experiences: profile.experiences.map((exp) => ({
-      sourceId: exp.id,
-      role: exp.role,
-      company: exp.company,
-      location: exp.location,
-      startDate: exp.startDate,
-      endDate: exp.endDate,
-      current: exp.current,
-      highlights:
-        exp.highlights.length > 0
-          ? exp.highlights
-          : exp.summary.trim()
-            ? [exp.summary.trim()]
-            : [],
-      included: true,
-    })),
-    education: profile.education.map((edu) => ({
-      sourceId: edu.id,
-      degree: edu.degree,
-      fieldOfStudy: edu.fieldOfStudy,
-      institution: edu.institution,
-      location: edu.location,
-      startDate: edu.startDate,
-      endDate: edu.endDate,
-      honors: edu.honors,
-      highlights: edu.highlights,
-      included: true,
-    })),
-    skills: profile.skills.map((skill) => ({
-      sourceId: skill.id,
-      name: skill.name,
-      category: skill.category,
-      included: true,
-    })),
-    languages: profile.languages.map((lang) => ({
-      sourceId: lang.id,
-      name: lang.name,
-      proficiency: lang.proficiency,
-      included: true,
-    })),
-    customSections: customSections.map((section) => ({
-      sourceId: section.id,
-      title: section.title,
-      included: true,
-      items: section.items.map((item) => ({
-        sourceId: item.id,
-        title: item.title,
-        subtitle: item.subtitle,
-        location: item.location,
-        url: item.url,
-        startDate: item.startDate,
-        endDate: item.endDate,
-        current: item.current,
-        highlights:
-          item.highlights.length > 0
-            ? item.highlights
-            : item.summary.trim()
-              ? [item.summary.trim()]
-              : [],
-        included: true,
-      })),
-    })),
-  };
+  return buildGeneralCvDocument(profile);
 }
