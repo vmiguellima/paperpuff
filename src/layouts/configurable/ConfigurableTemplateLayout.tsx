@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { resolveCvLabels } from "../../features/cv/cvLanguages";
 import type { CvSectionKey, CvTemplateStyle } from "../../types/domain";
 import {
   formatDateRange,
@@ -35,6 +36,7 @@ export function ConfigurableTemplateLayout({
   const cssVars = buildSafeTemplateCssVars(style);
   const sectionOrder = normalizeSectionOrder(style.sectionOrder);
   const paragraphAlignment = sanitizeParagraphAlignment(style.typography.paragraphAlignment);
+  const labels = resolveCvLabels(document.labels);
 
   const {
     contact,
@@ -56,7 +58,7 @@ export function ConfigurableTemplateLayout({
     .map((s) => ({ ...s, items: s.items.filter((i) => i.included) }))
     .filter((s) => s.items.length > 0);
   const visibleEducation = education.filter((e) => e.included);
-  const groupedSkills = groupSkillsByCategory(skills);
+  const groupedSkills = groupSkillsByCategory(skills, labels.coreSkills);
   const visibleLanguages = languages.filter((l) => l.included);
 
   const headingClass = `ct-section-title ct-heading-${style.sectionHeadingStyle}`;
@@ -116,8 +118,8 @@ export function ConfigurableTemplateLayout({
           .filter(Boolean);
         if (paragraphs.length === 0) return null;
         return (
-          <section key="summary" className="ct-section" aria-label="Profile Summary">
-            <h2 className={headingClass}>Profile</h2>
+          <section key="summary" className="ct-section" aria-label={labels.profile}>
+            <h2 className={headingClass}>{labels.profile}</h2>
             <div className="ct-summary-group">
               {paragraphs.map((paragraph, idx) => (
                 <p key={idx} className={`ct-summary ${alignClass}`}>
@@ -132,10 +134,15 @@ export function ConfigurableTemplateLayout({
       case "experience":
         if (visibleExperiences.length === 0) return null;
         return (
-          <section key="experience" className="ct-section" aria-label="Experience">
-            <h2 className={headingClass}>Experience</h2>
+          <section key="experience" className="ct-section" aria-label={labels.experience}>
+            <h2 className={headingClass}>{labels.experience}</h2>
             {visibleExperiences.map((exp) => {
-              const dates = formatDateRange(exp.startDate, exp.endDate, exp.current);
+              const dates = formatDateRange(
+                exp.startDate,
+                exp.endDate,
+                exp.current,
+                labels.present
+              );
               const orgParts = [exp.company, exp.location]
                 .map((s) => s.trim())
                 .filter(Boolean);
@@ -177,7 +184,8 @@ export function ConfigurableTemplateLayout({
                   const dates = formatDateRange(
                     item.startDate,
                     item.endDate,
-                    item.current
+                    item.current,
+                    labels.present
                   );
                   const metaParts = [item.subtitle, item.location, item.url]
                     .map((s) => s.trim())
@@ -210,10 +218,15 @@ export function ConfigurableTemplateLayout({
       case "education":
         if (visibleEducation.length === 0) return null;
         return (
-          <section key="education" className="ct-section" aria-label="Education">
-            <h2 className={headingClass}>Education</h2>
+          <section key="education" className="ct-section" aria-label={labels.education}>
+            <h2 className={headingClass}>{labels.education}</h2>
             {visibleEducation.map((edu) => {
-              const dates = formatDateRange(edu.startDate, edu.endDate, false);
+              const dates = formatDateRange(
+                edu.startDate,
+                edu.endDate,
+                false,
+                labels.present
+              );
               const title = edu.fieldOfStudy.trim()
                 ? `${edu.degree}, ${edu.fieldOfStudy}`
                 : edu.degree;
@@ -246,8 +259,8 @@ export function ConfigurableTemplateLayout({
       case "skills":
         if (groupedSkills.length === 0) return null;
         return (
-          <section key="skills" className="ct-section" aria-label="Skills">
-            <h2 className={headingClass}>Skills</h2>
+          <section key="skills" className="ct-section" aria-label={labels.skills}>
+            <h2 className={headingClass}>{labels.skills}</h2>
             {style.skillsStyle === "pills" ? (
               <div className="ct-skills-pills-wrap">
                 {groupedSkills.map(([category, items]) => (
@@ -288,8 +301,8 @@ export function ConfigurableTemplateLayout({
       case "languages":
         if (visibleLanguages.length === 0) return null;
         return (
-          <section key="languages" className="ct-section" aria-label="Languages">
-            <h2 className={headingClass}>Languages</h2>
+          <section key="languages" className="ct-section" aria-label={labels.languages}>
+            <h2 className={headingClass}>{labels.languages}</h2>
             {inSidebar ? (
               <div className="ct-languages-stacked">
                 {visibleLanguages.map((lang) => (
@@ -341,8 +354,8 @@ export function ConfigurableTemplateLayout({
         >
           <aside className="ct-sidebar-col" aria-label="CV sidebar">
             {!fullWidthHeader && contactItems.length > 0 && (
-              <section className="ct-section" aria-label="Contact">
-                <h2 className={headingClass}>Contact</h2>
+              <section className="ct-section" aria-label={labels.contact}>
+                <h2 className={headingClass}>{labels.contact}</h2>
                 <div className="ct-sidebar-contact-list">
                   {contactItems.map((item, idx) => (
                     <div key={idx}>{item}</div>

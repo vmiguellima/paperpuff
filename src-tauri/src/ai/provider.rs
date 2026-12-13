@@ -499,6 +499,15 @@ pub struct TemplateGenerationInput {
     pub base_style: Option<CvTemplateStyle>,
 }
 
+/// Input to grounded AI CV translation.
+#[derive(Debug, Clone)]
+pub struct CvTranslationInput {
+    pub document: crate::domain::cv::CvDocument,
+    pub target_language: String,
+    pub target_language_code: Option<String>,
+    pub suggested_labels: Option<crate::domain::cv::CvLabels>,
+}
+
 /// Raw declarative template style returned by an AI provider before strict domain validation & WCAG checks.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -545,4 +554,10 @@ pub trait AiProvider: Send + Sync {
         input: &TemplateGenerationInput,
         config: &ProviderRuntimeConfig,
     ) -> AppResult<RawGeneratedTemplate>;
+
+    async fn translate_cv(
+        &self,
+        input: &CvTranslationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<crate::domain::cv::CvDocument>;
 }

@@ -1,4 +1,5 @@
 use crate::domain::application::{ApplicationRecord, ApplicationSummary};
+use crate::domain::cv::GeneralCvRecord;
 use crate::domain::profile::UserProfile;
 use crate::domain::settings::AppSettings;
 use crate::domain::template::CustomCvTemplate;
@@ -13,6 +14,11 @@ pub trait StorageRepository: Send + Sync {
     fn get_application(&self, id: &str) -> AppResult<Option<ApplicationRecord>>;
     fn save_application(&self, record: &ApplicationRecord) -> AppResult<()>;
     fn delete_application(&self, id: &str) -> AppResult<bool>;
+
+    fn list_general_cvs(&self) -> AppResult<Vec<GeneralCvRecord>>;
+    fn get_general_cv(&self, id: &str) -> AppResult<Option<GeneralCvRecord>>;
+    fn save_general_cv(&self, record: &GeneralCvRecord) -> AppResult<()>;
+    fn delete_general_cv(&self, id: &str) -> AppResult<bool>;
 
     fn list_custom_templates(&self) -> AppResult<Vec<CustomCvTemplate>>;
     fn get_custom_template(&self, id: &str) -> AppResult<Option<CustomCvTemplate>>;

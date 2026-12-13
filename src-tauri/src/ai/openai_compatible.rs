@@ -3,16 +3,18 @@ use async_trait::async_trait;
 use crate::ai::json_extract::parse_json_response;
 use crate::ai::openai::{invoke_chat_completions, RawExtractedJob};
 use crate::ai::prompts::{
-    build_cv_tailoring_user_prompt, build_job_extraction_user_prompt,
-    build_profile_extraction_user_prompt, build_template_generation_user_prompt,
-    CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    build_cv_tailoring_user_prompt, build_cv_translation_user_prompt,
+    build_job_extraction_user_prompt, build_profile_extraction_user_prompt,
+    build_template_generation_user_prompt, CV_TAILORING_SYSTEM_PROMPT,
+    CV_TRANSLATION_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
     TEMPLATE_GENERATION_SYSTEM_PROMPT,
 };
 use crate::ai::provider::{
-    AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, TailorCvInput,
-    TemplateGenerationInput,
+    AiProvider, CvTranslationInput, JobExtractionInput, ProfileExtractionInput,
+    ProviderRuntimeConfig, RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput,
+    TailorCvInput, TemplateGenerationInput,
 };
+use crate::domain::cv::CvDocument;
 use crate::domain::job::JobPosting;
 use crate::domain::settings::ProviderMetadata;
 use crate::error::AppResult;
@@ -137,6 +139,27 @@ impl AiProvider for OpenAiCompatibleProvider {
             config.api_key.as_deref(),
             &config.model,
             TEMPLATE_GENERATION_SYSTEM_PROMPT,
+            &user_prompt,
+            false,
+        )
+        .await?;
+
+        parse_json_response(&content)
+    }
+
+    async fn translate_cv(
+        &self,
+        input: &CvTranslationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<CvDocument> {
+        let base_url = config.base_url.as_deref().unwrap_or(DEFAULT_BASE_URL);
+        let user_prompt = build_cv_translation_user_prompt(input);
+
+        let content = invoke_chat_completions(
+            base_url,
+            config.api_key.as_deref(),
+            &config.model,
+            CV_TRANSLATION_SYSTEM_PROMPT,
             &user_prompt,
             false,
         )

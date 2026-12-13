@@ -184,6 +184,17 @@ export interface GroundingReport {
   verifiedSourceCount: number;
 }
 
+export interface CvLabels {
+  profile: string;
+  experience: string;
+  education: string;
+  skills: string;
+  languages: string;
+  contact: string;
+  present: string;
+  coreSkills: string;
+}
+
 export interface CvDocument {
   contact: ContactInfo;
   targetRole: string;
@@ -193,6 +204,35 @@ export interface CvDocument {
   skills: TailoredSkill[];
   languages: TailoredLanguage[];
   customSections?: TailoredCustomSection[];
+  language?: string | null;
+  labels?: CvLabels | null;
+}
+
+export interface GeneralCvRecord {
+  id: string;
+  languageCode: string;
+  languageName: string;
+  isPrimary: boolean;
+  document: CvDocument;
+  layoutId: string;
+  pageSize: PageSize;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GeneralCvInput {
+  id: string | null;
+  languageCode: string;
+  languageName: string;
+  isPrimary: boolean;
+  document: CvDocument;
+  layoutId: string;
+  pageSize: PageSize;
+}
+
+export interface TranslatedCvResult {
+  document: CvDocument;
+  providerUsed: string;
 }
 
 export interface CvLayoutMeta {

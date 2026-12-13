@@ -1,6 +1,6 @@
 use crate::domain::cv::{
-    CvDocument, TailoredCustomSection, TailoredEducation, TailoredExperience, TailoredLanguage,
-    TailoredSkill,
+    CvDocument, CvLabels, TailoredCustomSection, TailoredEducation, TailoredExperience,
+    TailoredLanguage, TailoredSkill,
 };
 use crate::domain::settings::PageSize;
 use crate::domain::template::{
@@ -59,6 +59,7 @@ impl ColumnCursor {
 
 struct RenderContext<'a> {
     style: &'a CvTemplateStyle,
+    labels: CvLabels,
     palette: ResolvedPalette,
     heading_font: PdfFontFamily,
     body_font: PdfFontFamily,
@@ -68,7 +69,7 @@ struct RenderContext<'a> {
 }
 
 impl<'a> RenderContext<'a> {
-    fn new(style: &'a CvTemplateStyle) -> Self {
+    fn new(style: &'a CvTemplateStyle, labels: CvLabels) -> Self {
         let (heading_font, body_font) = match style.typography.font_family {
             FontFamilyChoice::Sans => (PdfFontFamily::Sans, PdfFontFamily::Sans),
             FontFamilyChoice::Serif => (PdfFontFamily::Serif, PdfFontFamily::Serif),
@@ -84,6 +85,7 @@ impl<'a> RenderContext<'a> {
 
         Self {
             style,
+            labels,
             palette: ResolvedPalette::from_style(style),
             heading_font,
             body_font,
@@ -106,7 +108,7 @@ pub fn render_styled_cv_pdf(
     page_size: PageSize,
 ) -> AppResult<Vec<u8>> {
     let (style, _) = sanitize_template_style(raw_style);
-    let ctx = RenderContext::new(&style);
+    let ctx = RenderContext::new(&style, cv.resolved_labels());
 
     let doc_title = if cv.contact.full_name.trim().is_empty() {
         "Curriculum Vitae".to_string()
@@ -660,7 +662,7 @@ fn draw_sidebar_contact(
         return;
     }
 
-    draw_section_heading(canvas, ctx, col, "Contact", true);
+    draw_section_heading(canvas, ctx, col, &ctx.labels.contact, true);
     let pt = (ctx.body_pt - 0.7).max(7.8);
     let lh = (pt * MM_PER_PT * 1.42).max(3.8);
     for item in contacts {
@@ -690,7 +692,7 @@ fn draw_section(
     match section {
         CvSectionKey::Summary => {
             if !cv.summary.trim().is_empty() {
-                draw_section_heading(canvas, ctx, col, "Profile", in_sidebar);
+                draw_section_heading(canvas, ctx, col, &ctx.labels.profile, in_sidebar);
                 draw_aligned_wrapped_text(
                     canvas,
                     col,
@@ -709,7 +711,7 @@ fn draw_section(
             let active: Vec<&TailoredExperience> =
                 cv.experiences.iter().filter(|e| e.included).collect();
             if !active.is_empty() {
-                draw_section_heading(canvas, ctx, col, "Experience", in_sidebar);
+                draw_section_heading(canvas, ctx, col, &ctx.labels.experience, in_sidebar);
                 draw_experience_entries(canvas, ctx, col, &active);
             }
         }
@@ -726,14 +728,14 @@ fn draw_section(
             let active: Vec<&TailoredEducation> =
                 cv.education.iter().filter(|e| e.included).collect();
             if !active.is_empty() {
-                draw_section_heading(canvas, ctx, col, "Education", in_sidebar);
+                draw_section_heading(canvas, ctx, col, &ctx.labels.education, in_sidebar);
                 draw_education_entries(canvas, ctx, col, &active);
             }
         }
         CvSectionKey::Skills => {
             let active: Vec<&TailoredSkill> = cv.skills.iter().filter(|s| s.included).collect();
             if !active.is_empty() {
-                draw_section_heading(canvas, ctx, col, "Skills", in_sidebar);
+                draw_section_heading(canvas, ctx, col, &ctx.labels.skills, in_sidebar);
                 draw_skills_section(canvas, ctx, col, &active, in_sidebar);
             }
         }
@@ -741,7 +743,7 @@ fn draw_section(
             let active: Vec<&TailoredLanguage> =
                 cv.languages.iter().filter(|l| l.included).collect();
             if !active.is_empty() {
-                draw_section_heading(canvas, ctx, col, "Languages", in_sidebar);
+                draw_section_heading(canvas, ctx, col, &ctx.labels.languages, in_sidebar);
                 draw_languages_section(canvas, ctx, col, &active, in_sidebar);
             }
         }
@@ -879,8 +881,12 @@ fn draw_experience_entries(
         }
         col.ensure_space(canvas, 15.0);
 
-        let date_range =
-            format_date_range(&exp.start_date, exp.end_date.as_deref(), exp.current);
+        let date_range = format_date_range(
+            &exp.start_date,
+            exp.end_date.as_deref(),
+            exp.current,
+            &ctx.labels.present,
+        );
         draw_left_right_row(
             canvas,
             col,
@@ -942,8 +948,12 @@ fn draw_custom_section_entries(
         }
         col.ensure_space(canvas, 14.0);
 
-        let date_range =
-            format_date_range(&item.start_date, item.end_date.as_deref(), item.current);
+        let date_range = format_date_range(
+            &item.start_date,
+            item.end_date.as_deref(),
+            item.current,
+            &ctx.labels.present,
+        );
         draw_left_right_row(
             canvas,
             col,
@@ -1012,7 +1022,12 @@ fn draw_education_entries(
         } else {
             format!("{}, {}", edu.degree, edu.field_of_study)
         };
-        let date_range = format_date_range(&edu.start_date, edu.end_date.as_deref(), false);
+        let date_range = format_date_range(
+            &edu.start_date,
+            edu.end_date.as_deref(),
+            false,
+            &ctx.labels.present,
+        );
 
         draw_left_right_row(
             canvas,
@@ -1066,7 +1081,7 @@ fn draw_skills_section(
     let mut grouped: Vec<(String, Vec<String>)> = Vec::new();
     for skill in skills {
         let cat = if skill.category.trim().is_empty() {
-            "Core".to_string()
+            ctx.labels.core_skills.clone()
         } else {
             skill.category.trim().to_string()
         };
@@ -1779,10 +1794,15 @@ fn draw_labeled_row(
     }
 }
 
-fn format_date_range(start: &str, end: Option<&str>, current: bool) -> String {
+fn format_date_range(start: &str, end: Option<&str>, current: bool, present_label: &str) -> String {
     let s = start.trim();
     let e = if current {
-        "Present"
+        let trimmed = present_label.trim();
+        if trimmed.is_empty() {
+            "Present"
+        } else {
+            trimmed
+        }
     } else {
         end.map(str::trim).unwrap_or("")
     };
@@ -1890,6 +1910,8 @@ mod tests {
                 }],
                 included: true,
             }],
+            language: None,
+            labels: None,
         }
     }
 

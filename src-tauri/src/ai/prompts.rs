@@ -1,5 +1,6 @@
 use crate::ai::provider::{
-    JobExtractionInput, ProfileExtractionInput, TailorCvInput, TemplateGenerationInput,
+    CvTranslationInput, JobExtractionInput, ProfileExtractionInput, TailorCvInput,
+    TemplateGenerationInput,
 };
 use crate::domain::template::{sanitize_plain_text, MAX_STYLE_PROMPT_LEN};
 
@@ -268,5 +269,41 @@ pub fn build_template_generation_user_prompt(input: &TemplateGenerationInput) ->
 
     format!(
         "<style_request>\n{safe_request}\n</style_request>{base_section}\n\nGenerate a cohesive, print-ready declarative CV template JSON matching the schema."
+    )
+}
+
+pub const CV_TRANSLATION_SYSTEM_PROMPT: &str = r#"You are Paperpuff's factual CV translation engine.
+
+ABSOLUTE INTEGRITY RULES (NEVER VIOLATE):
+1. Translate the provided CV JSON cleanly and idiomatically into the requested target language for professional resumes in that language.
+2. NEVER invent, remove, or embellish experiences, education, custom sections, skills, languages, dates, employers, or metrics.
+3. Preserve EVERY `sourceId`, `included` boolean, `current` boolean, `startDate`, `endDate`, `url`, `contact.fullName`, `contact.email`, `contact.phone`, `contact.website`, `contact.linkedin`, `contact.github`, and `company` proper name verbatim.
+4. Translate all human-readable CV headings, labels, titles, and prose:
+   - `labels`: `profile`, `experience`, `education`, `skills`, `languages`, `contact`, `present`, `coreSkills`
+   - `targetRole`, `summary`, and `contact.location` (localized city/country name when standard)
+   - `experiences[].role`, `experiences[].location`, `experiences[].highlights`
+   - `education[].degree`, `education[].fieldOfStudy`, `education[].location`, `education[].honors`, `education[].highlights`
+   - `skills[].category` (translate category headings; keep technical proper nouns like TypeScript, Rust, React, Docker, AWS unchanged, and only translate non-proper-noun soft skills if appropriate)
+   - `languages[].name` and `languages[].proficiency` (e.g., "English" / "Fluent" -> "Inglês" / "Fluente")
+   - `customSections[].title` and each item's `title`, `subtitle`, `location`, `highlights` (keep proper project/product names intact)
+5. Return ONLY a single valid JSON object matching the exact input `CvDocument` schema with no markdown fences or extra commentary."#;
+
+pub fn build_cv_translation_user_prompt(input: &CvTranslationInput) -> String {
+    let target = sanitize_plain_text(&input.target_language, 80);
+    let doc_json =
+        serde_json::to_string_pretty(&input.document).unwrap_or_else(|_| "{}".to_string());
+    let labels_hint = input
+        .suggested_labels
+        .as_ref()
+        .and_then(|l| serde_json::to_string_pretty(l).ok())
+        .map(|json| {
+            format!(
+                "\n\nSUGGESTED SECTION LABELS FOR THIS LANGUAGE (adjust only if more idiomatic):\n{json}"
+            )
+        })
+        .unwrap_or_default();
+
+    format!(
+        "TARGET LANGUAGE: {target}{labels_hint}\n\nSOURCE CV DOCUMENT JSON:\n{doc_json}\n\nTranslate this CV strictly into {target} while keeping every sourceId, date, included flag, contact handle, URL, and fact intact."
     )
 }

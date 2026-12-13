@@ -9,9 +9,12 @@ import type {
   CustomCvTemplate,
   CustomCvTemplateInput,
   CvDocument,
+  CvLabels,
   CvLayoutMeta,
   CvTemplateStyle,
   ExtractedProfilePreview,
+  GeneralCvInput,
+  GeneralCvRecord,
   GeneratedTemplatePreview,
   JobPosting,
   OAuthAccountStatus,
@@ -23,6 +26,7 @@ import type {
   ProviderMetadata,
   ScrapedJobPage,
   SecurityStatus,
+  TranslatedCvResult,
   UserProfile,
 } from "../types/domain";
 
@@ -139,6 +143,27 @@ export const api = {
     }),
   deleteApplication: (id: string) =>
     callCommand<void>("delete_application", { id }),
+
+  // General CVs & Translation
+  listGeneralCvs: () => callCommand<GeneralCvRecord[]>("list_general_cvs"),
+  saveGeneralCv: (input: GeneralCvInput) =>
+    callCommand<GeneralCvRecord>("save_general_cv", { input }),
+  deleteGeneralCv: (id: string) =>
+    callCommand<void>("delete_general_cv", { id }),
+  translateCvDocument: (
+    document: CvDocument,
+    targetLanguage: string,
+    targetLanguageCode?: string | null,
+    suggestedLabels?: CvLabels | null,
+    providerId?: string | null
+  ) =>
+    callCommand<TranslatedCvResult>("translate_cv_document", {
+      document,
+      targetLanguage,
+      targetLanguageCode: targetLanguageCode ?? null,
+      suggestedLabels: suggestedLabels ?? null,
+      providerId: providerId ?? null,
+    }),
 
   // Scraping & Tailoring
   scrapeJobUrl: (url: string) =>
@@ -258,7 +283,17 @@ export function buildSuggestedPdfFilename(fullName: string, company: string, rol
   return `${parts.join("_") || "Paperpuff_CV"}.pdf`;
 }
 
-export function buildGeneralCvPdfFilename(fullName: string): string {
+export function buildGeneralCvPdfFilename(
+  fullName: string,
+  languageCode?: string | null
+): string {
   const slug = slugifyFilenameSegment(fullName, 48);
-  return `${slug ? `${slug}_CV` : "Paperpuff_CV"}.pdf`;
+  const base = slug ? `${slug}_CV` : "Paperpuff_CV";
+  const langSlug = languageCode
+    ? slugifyFilenameSegment(languageCode, 12).toUpperCase()
+    : "";
+  if (langSlug && langSlug !== "EN") {
+    return `${base}_${langSlug}.pdf`;
+  }
+  return `${base}.pdf`;
 }

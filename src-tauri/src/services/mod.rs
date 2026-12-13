@@ -1,4 +1,5 @@
 pub mod application_service;
+pub mod general_cv_service;
 pub mod oauth_service;
 pub mod profile_service;
 pub mod settings_service;

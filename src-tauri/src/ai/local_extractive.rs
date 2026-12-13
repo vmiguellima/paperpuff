@@ -359,6 +359,16 @@ impl AiProvider for LocalExtractiveProvider {
     ) -> AppResult<RawGeneratedTemplate> {
         Ok(synthesize_template_offline(input))
     }
+
+    async fn translate_cv(
+        &self,
+        _input: &crate::ai::provider::CvTranslationInput,
+        _config: &ProviderRuntimeConfig,
+    ) -> AppResult<crate::domain::cv::CvDocument> {
+        Err(crate::error::AppError::Validation(
+            "Automatic AI translation requires an AI provider (OpenAI, Anthropic, Gemini, or a local OpenAI-compatible server). Configure one in Settings -> AI Provider, or apply localized section headers and edit manually offline.".into(),
+        ))
+    }
 }
 
 fn synthesize_template_offline(input: &TemplateGenerationInput) -> RawGeneratedTemplate {
