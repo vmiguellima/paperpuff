@@ -8,15 +8,17 @@ use serde_json::json;
 use crate::ai::json_extract::parse_json_response;
 use crate::ai::local_extractive::extract_job_skills_offline;
 use crate::ai::prompts::{
-    build_cv_tailoring_user_prompt, build_job_extraction_user_prompt,
-    build_profile_extraction_user_prompt, build_template_generation_user_prompt,
-    CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    build_cv_tailoring_user_prompt, build_cv_translation_user_prompt,
+    build_job_extraction_user_prompt, build_profile_extraction_user_prompt,
+    build_template_generation_user_prompt, CV_TAILORING_SYSTEM_PROMPT,
+    CV_TRANSLATION_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
     TEMPLATE_GENERATION_SYSTEM_PROMPT,
 };
 use crate::ai::provider::{
-    AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, TailorCvInput,
-    TemplateGenerationInput,
+    AiProvider, CvTranslationInput, JobExtractionInput, ProfileExtractionInput,
+    ProviderRuntimeConfig, RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput,
+    RawTranslatedCv, TailorCvInput, TemplateGenerationInput, TranslationProgressCallback,
+    TranslationProgressEvent,
 };
 use crate::auth::openai_chatgpt::OpenAiChatGptOAuthProvider;
 use crate::domain::job::{JobPosting, JobSkillPriority, JobSkillRequirement};
@@ -26,7 +28,9 @@ use crate::security::url_guard::validate_provider_base_url;
 
 const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
 const OPENAI_RESPONSES_ENDPOINT: &str = "https://api.openai.com/v1/responses";
-const REQUEST_TIMEOUT_SECS: u64 = 120;
+const CONNECT_TIMEOUT_SECS: u64 = 30;
+const REQUEST_TIMEOUT_SECS: u64 = 180;
+const STREAM_READ_TIMEOUT_SECS: u64 = 120;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -168,6 +172,24 @@ impl OpenAiProvider {
         user_prompt: &str,
         missing_key_hint: &str,
     ) -> AppResult<String> {
+        self.invoke_with_config_progress(
+            config,
+            system_prompt,
+            user_prompt,
+            missing_key_hint,
+            None,
+        )
+        .await
+    }
+
+    async fn invoke_with_config_progress(
+        &self,
+        config: &ProviderRuntimeConfig,
+        system_prompt: &str,
+        user_prompt: &str,
+        missing_key_hint: &str,
+        progress: Option<StreamProgressContext>,
+    ) -> AppResult<String> {
         match config.auth_method {
             ProviderAuthMethod::OAuth => {
                 let access_token = config.oauth_access_token.as_deref().ok_or_else(|| {
@@ -176,14 +198,29 @@ impl OpenAiProvider {
                             .into(),
                     )
                 })?;
-                invoke_responses_stream(access_token, &config.model, system_prompt, user_prompt)
-                    .await
+                invoke_responses_stream(
+                    access_token,
+                    &config.model,
+                    system_prompt,
+                    user_prompt,
+                    progress,
+                )
+                .await
             }
             ProviderAuthMethod::ApiKey => {
                 let api_key = config
                     .api_key
                     .as_deref()
                     .ok_or_else(|| AppError::AiProvider(missing_key_hint.into()))?;
+                if let Some(ctx) = &progress {
+                    ctx.emit(TranslationProgressEvent {
+                        stage: "translating".into(),
+                        message: format!("Translating CV to {} with OpenAI…", ctx.target_language),
+                        detail: Some(format!("OpenAI ({})", config.model)),
+                        percent: 25,
+                        completed_sections: vec![],
+                    });
+                }
                 let base_url = config.base_url.as_deref().unwrap_or(DEFAULT_BASE_URL);
                 invoke_chat_completions(
                     base_url,
@@ -196,6 +233,140 @@ impl OpenAiProvider {
                 .await
             }
         }
+    }
+}
+
+#[derive(Clone)]
+struct StreamProgressContext {
+    callback: TranslationProgressCallback,
+    model: String,
+    target_language: String,
+    estimated_output_chars: usize,
+}
+
+impl StreamProgressContext {
+    fn emit(&self, event: TranslationProgressEvent) {
+        (self.callback)(event);
+    }
+}
+
+struct TranslationStreamTracker {
+    ctx: StreamProgressContext,
+    connected_emitted: bool,
+    reasoning_emitted: bool,
+    last_emitted_len: usize,
+    last_section_idx: Option<usize>,
+}
+
+const STREAM_SECTION_MARKERS: &[(&str, &str, &str)] = &[
+    ("\"labels\"", "Headers", "Translating section headers & labels…"),
+    ("\"summary\"", "Summary", "Translating headline & summary…"),
+    ("\"experiences\"", "Experience", "Translating work experience…"),
+    ("\"education\"", "Education", "Translating education…"),
+    ("\"skills\"", "Skills", "Translating skills & categories…"),
+    ("\"languages\"", "Languages", "Translating spoken languages…"),
+    ("\"customSections\"", "Custom sections", "Translating custom sections…"),
+];
+
+impl TranslationStreamTracker {
+    fn new(ctx: StreamProgressContext) -> Self {
+        Self {
+            ctx,
+            connected_emitted: false,
+            reasoning_emitted: false,
+            last_emitted_len: 0,
+            last_section_idx: None,
+        }
+    }
+
+    fn on_connected(&mut self) {
+        if self.connected_emitted {
+            return;
+        }
+        self.connected_emitted = true;
+        self.ctx.emit(TranslationProgressEvent {
+            stage: "connecting".into(),
+            message: format!(
+                "Connected to OpenAI — preparing {} translation…",
+                self.ctx.target_language
+            ),
+            detail: Some(format!("OpenAI ({})", self.ctx.model)),
+            percent: 16,
+            completed_sections: vec![],
+        });
+    }
+
+    fn on_reasoning(&mut self) {
+        if self.reasoning_emitted || self.last_emitted_len > 0 {
+            return;
+        }
+        self.reasoning_emitted = true;
+        self.ctx.emit(TranslationProgressEvent {
+            stage: "translating".into(),
+            message: format!(
+                "Reviewing CV terminology for {}…",
+                self.ctx.target_language
+            ),
+            detail: Some(format!("OpenAI ({}) · reasoning", self.ctx.model)),
+            percent: 22,
+            completed_sections: vec![],
+        });
+    }
+
+    fn on_output_text(&mut self, full_output: &str) {
+        let len = full_output.len();
+        let mut active_idx: Option<usize> = None;
+        for (idx, (marker, _, _)) in STREAM_SECTION_MARKERS.iter().enumerate() {
+            if full_output.contains(marker) {
+                active_idx = Some(idx);
+            }
+        }
+
+        let section_changed = active_idx != self.last_section_idx;
+        let enough_bytes = len.saturating_sub(self.last_emitted_len) >= 260 || self.last_emitted_len == 0;
+        if !section_changed && !enough_bytes {
+            return;
+        }
+
+        self.last_section_idx = active_idx;
+        self.last_emitted_len = len;
+
+        let completed_sections: Vec<String> = match active_idx {
+            Some(cur) => STREAM_SECTION_MARKERS[..cur]
+                .iter()
+                .map(|(_, label, _)| (*label).to_string())
+                .collect(),
+            None => vec![],
+        };
+
+        let message = match active_idx {
+            Some(cur) => STREAM_SECTION_MARKERS[cur].2.to_string(),
+            None => format!("Streaming {} translation…", self.ctx.target_language),
+        };
+
+        let est = self.ctx.estimated_output_chars.max(600) as f64;
+        let ratio = (len as f64 / est).clamp(0.0, 1.0);
+        let percent = (26.0 + ratio * 62.0).round().clamp(26.0, 88.0) as u8;
+
+        self.ctx.emit(TranslationProgressEvent {
+            stage: "translating".into(),
+            message,
+            detail: Some(format!(
+                "OpenAI ({}) · {} received",
+                self.ctx.model,
+                format_char_count(len)
+            )),
+            percent,
+            completed_sections,
+        });
+    }
+}
+
+fn format_char_count(chars: usize) -> String {
+    if chars >= 1000 {
+        format!("{:.1}k chars", chars as f64 / 1000.0)
+    } else {
+        format!("{chars} chars")
     }
 }
 
@@ -221,7 +392,9 @@ pub(crate) async fn invoke_chat_completions(
     );
 
     let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .tcp_keepalive(Duration::from_secs(30))
         .build()
         .map_err(|e| AppError::AiProvider(format!("Failed to initialize HTTP client: {e}")))?;
 
@@ -284,17 +457,72 @@ pub(crate) async fn invoke_chat_completions(
 /// - Endpoint: `POST https://api.openai.com/v1/responses`
 /// - Required flags: `store: false`, `stream: true`
 /// - Uses `instructions` + `input` array (omits unsupported `temperature`, `top_p`, `max_output_tokens`, etc.)
-/// - Consumes SSE events through `response.completed` and handles `response.failed` / usage-limit codes.
-pub(crate) async fn invoke_responses_stream(
+/// - Disables body compression (`identity` encoding) and uses per-chunk `read_timeout` instead of a
+///   total deadline so long generations never fail with spurious body-decoding errors.
+/// - Stops reading immediately on `response.completed` and retries once on transient mid-stream drops.
+async fn invoke_responses_stream(
     access_token: &str,
     model: &str,
     system_prompt: &str,
     user_prompt: &str,
+    progress: Option<StreamProgressContext>,
 ) -> AppResult<String> {
+    let mut attempt = 0u8;
+    loop {
+        match invoke_responses_stream_once(
+            access_token,
+            model,
+            system_prompt,
+            user_prompt,
+            progress.clone(),
+        )
+        .await
+        {
+            Ok(text) => return Ok(text),
+            Err(StreamAttemptError::Transient(msg)) if attempt == 0 => {
+                attempt += 1;
+                if let Some(ctx) = &progress {
+                    ctx.emit(TranslationProgressEvent {
+                        stage: "retrying".into(),
+                        message: "Connection interrupted — retrying automatically…".into(),
+                        detail: Some(format!("OpenAI ({})", ctx.model)),
+                        percent: 14,
+                        completed_sections: vec![],
+                    });
+                }
+                let _ = msg;
+                tokio::time::sleep(Duration::from_millis(650)).await;
+            }
+            Err(StreamAttemptError::Transient(msg)) => return Err(AppError::AiProvider(msg)),
+            Err(StreamAttemptError::Fatal(err)) => return Err(err),
+        }
+    }
+}
+
+enum StreamAttemptError {
+    Transient(String),
+    Fatal(AppError),
+}
+
+async fn invoke_responses_stream_once(
+    access_token: &str,
+    model: &str,
+    system_prompt: &str,
+    user_prompt: &str,
+    progress: Option<StreamProgressContext>,
+) -> Result<String, StreamAttemptError> {
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
+        .read_timeout(Duration::from_secs(STREAM_READ_TIMEOUT_SECS))
+        .tcp_keepalive(Duration::from_secs(30))
+        .no_gzip()
+        .no_deflate()
         .build()
-        .map_err(|e| AppError::AiProvider(format!("Failed to initialize HTTP client: {e}")))?;
+        .map_err(|e| {
+            StreamAttemptError::Fatal(AppError::AiProvider(format!(
+                "Failed to initialize HTTP client: {e}"
+            )))
+        })?;
 
     let body = json!({
         "model": model.trim(),
@@ -311,60 +539,138 @@ pub(crate) async fn invoke_responses_stream(
         .bearer_auth(access_token.trim())
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::ACCEPT, "text/event-stream")
+        .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .json(&body)
         .send()
         .await
         .map_err(|e| {
-            AppError::AiProvider(format!("Failed to reach OpenAI Responses API: {e}"))
+            let msg = format_reqwest_stream_error("Failed to reach OpenAI Responses API", &e);
+            if e.is_connect() || e.is_timeout() {
+                StreamAttemptError::Transient(msg)
+            } else {
+                StreamAttemptError::Fatal(AppError::AiProvider(msg))
+            }
         })?;
 
     let status = resp.status();
     if !status.is_success() {
         let text = resp.text().await.unwrap_or_default();
-        return Err(AppError::AiProvider(format_responses_http_error(
-            status.as_u16(),
-            &text,
+        return Err(StreamAttemptError::Fatal(AppError::AiProvider(
+            format_responses_http_error(status.as_u16(), &text),
         )));
+    }
+
+    let mut tracker = progress.map(TranslationStreamTracker::new);
+    if let Some(t) = tracker.as_mut() {
+        t.on_connected();
     }
 
     let mut accumulator = ResponsesSseAccumulator::default();
     let mut raw_buf = Vec::new();
     let mut line_remainder = String::new();
 
-    while let Some(chunk) = resp.chunk().await.map_err(|e| {
-        AppError::AiProvider(format!("Interrupted while streaming from OpenAI: {e}"))
-    })? {
-        raw_buf.extend_from_slice(&chunk);
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                raw_buf.extend_from_slice(&chunk);
 
-        // Decode the longest valid UTF-8 prefix so multi-byte characters split across chunks stay intact.
-        let valid_len = match std::str::from_utf8(&raw_buf) {
-            Ok(_) => raw_buf.len(),
-            Err(err) => err.valid_up_to(),
-        };
-        if valid_len == 0 {
-            continue;
-        }
+                // Decode the longest valid UTF-8 prefix so multi-byte characters split across chunks stay intact.
+                let valid_len = match std::str::from_utf8(&raw_buf) {
+                    Ok(_) => raw_buf.len(),
+                    Err(err) => err.valid_up_to(),
+                };
+                if valid_len == 0 {
+                    continue;
+                }
 
-        let text_chunk = std::str::from_utf8(&raw_buf[..valid_len]).unwrap_or("");
-        line_remainder.push_str(text_chunk);
-        raw_buf.drain(..valid_len);
+                let text_chunk = std::str::from_utf8(&raw_buf[..valid_len]).unwrap_or("");
+                line_remainder.push_str(text_chunk);
+                raw_buf.drain(..valid_len);
 
-        while let Some(newline_pos) = line_remainder.find('\n') {
-            let line = line_remainder[..newline_pos].trim_end_matches('\r').to_string();
-            line_remainder.drain(..=newline_pos);
-            accumulator.push_line(&line)?;
+                while let Some(newline_pos) = line_remainder.find('\n') {
+                    let line = line_remainder[..newline_pos]
+                        .trim_end_matches('\r')
+                        .to_string();
+                    line_remainder.drain(..=newline_pos);
+                    accumulator
+                        .push_line_with_tracker(&line, tracker.as_mut())
+                        .map_err(StreamAttemptError::Fatal)?;
+                    // Stop reading as soon as `response.completed` arrives so an abrupt
+                    // post-completion socket/HTTP2 close never triggers a false decode error.
+                    if accumulator.completed {
+                        return accumulator.finish().map_err(StreamAttemptError::Fatal);
+                    }
+                }
+            }
+            Ok(None) => break,
+            Err(e) => {
+                // Flush anything already buffered in case `response.completed` arrived right before EOF.
+                flush_remaining_buffer(
+                    &mut raw_buf,
+                    &mut line_remainder,
+                    &mut accumulator,
+                    tracker.as_mut(),
+                )
+                .map_err(StreamAttemptError::Fatal)?;
+                if accumulator.completed {
+                    return accumulator.finish().map_err(StreamAttemptError::Fatal);
+                }
+                let msg = format_reqwest_stream_error("Interrupted while streaming from OpenAI", &e);
+                if e.is_body() || e.is_decode() || e.is_timeout() {
+                    return Err(StreamAttemptError::Transient(msg));
+                }
+                return Err(StreamAttemptError::Fatal(AppError::AiProvider(msg)));
+            }
         }
     }
 
+    flush_remaining_buffer(
+        &mut raw_buf,
+        &mut line_remainder,
+        &mut accumulator,
+        tracker.as_mut(),
+    )
+    .map_err(StreamAttemptError::Fatal)?;
+
+    accumulator.finish().map_err(|err| {
+        if err.to_string().contains("response.completed") {
+            StreamAttemptError::Transient(err.to_string())
+        } else {
+            StreamAttemptError::Fatal(err)
+        }
+    })
+}
+
+fn flush_remaining_buffer(
+    raw_buf: &mut Vec<u8>,
+    line_remainder: &mut String,
+    accumulator: &mut ResponsesSseAccumulator,
+    mut tracker: Option<&mut TranslationStreamTracker>,
+) -> AppResult<()> {
     if !raw_buf.is_empty() {
-        line_remainder.push_str(&String::from_utf8_lossy(&raw_buf));
+        line_remainder.push_str(&String::from_utf8_lossy(raw_buf));
+        raw_buf.clear();
     }
     if !line_remainder.is_empty() {
-        for line in line_remainder.lines() {
-            accumulator.push_line(line.trim_end_matches('\r'))?;
+        let pending = std::mem::take(line_remainder);
+        for line in pending.lines() {
+            accumulator.push_line_with_tracker(line.trim_end_matches('\r'), tracker.as_deref_mut())?;
         }
     }
-    accumulator.finish()
+    Ok(())
+}
+
+fn format_reqwest_stream_error(prefix: &str, err: &reqwest::Error) -> String {
+    use std::error::Error;
+    let cause = err
+        .source()
+        .map(|s| format!(" ({s})"))
+        .unwrap_or_default();
+    if err.is_timeout() {
+        format!("{prefix}: the model took too long to respond{cause}. Try again or switch to a faster model in Settings -> AI Provider.")
+    } else {
+        format!("{prefix}: {err}{cause}. Please try again.")
+    }
 }
 
 #[derive(Default)]
@@ -375,9 +681,18 @@ struct ResponsesSseAccumulator {
 }
 
 impl ResponsesSseAccumulator {
+    #[cfg(test)]
     fn push_line(&mut self, line: &str) -> AppResult<()> {
+        self.push_line_with_tracker(line, None)
+    }
+
+    fn push_line_with_tracker(
+        &mut self,
+        line: &str,
+        tracker: Option<&mut TranslationStreamTracker>,
+    ) -> AppResult<()> {
         if line.is_empty() {
-            return self.flush_event();
+            return self.flush_event_with_tracker(tracker);
         }
         if let Some(data) = line.strip_prefix("data:") {
             self.event_data_lines.push(data.trim_start().to_string());
@@ -385,7 +700,10 @@ impl ResponsesSseAccumulator {
         Ok(())
     }
 
-    fn flush_event(&mut self) -> AppResult<()> {
+    fn flush_event_with_tracker(
+        &mut self,
+        tracker: Option<&mut TranslationStreamTracker>,
+    ) -> AppResult<()> {
         if self.event_data_lines.is_empty() {
             return Ok(());
         }
@@ -403,9 +721,22 @@ impl ResponsesSseAccumulator {
 
         let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match event_type {
+            "response.created" | "response.in_progress" => {
+                if let Some(t) = tracker {
+                    t.on_connected();
+                }
+            }
+            "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
+                if let Some(t) = tracker {
+                    t.on_reasoning();
+                }
+            }
             "response.output_text.delta" => {
                 if let Some(delta) = event.get("delta").and_then(|v| v.as_str()) {
                     self.output_text.push_str(delta);
+                    if let Some(t) = tracker {
+                        t.on_output_text(&self.output_text);
+                    }
                 }
             }
             "response.completed" => {
@@ -454,7 +785,7 @@ impl ResponsesSseAccumulator {
     }
 
     fn finish(mut self) -> AppResult<String> {
-        self.flush_event()?;
+        self.flush_event_with_tracker(None)?;
         if !self.completed {
             return Err(AppError::AiProvider(
                 "OpenAI stream ended before response.completed. Please try again.".into(),
@@ -690,6 +1021,31 @@ impl AiProvider for OpenAiProvider {
 
         parse_json_response(&content)
     }
+
+    async fn translate_cv(
+        &self,
+        input: &CvTranslationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawTranslatedCv> {
+        let user_prompt = build_cv_translation_user_prompt(input);
+        let progress = input.on_progress.as_ref().map(|cb| StreamProgressContext {
+            callback: cb.clone(),
+            model: config.model.clone(),
+            target_language: input.target_language.clone(),
+            estimated_output_chars: user_prompt.len().clamp(700, 12_000),
+        });
+        let content = self
+            .invoke_with_config_progress(
+                config,
+                CV_TRANSLATION_SYSTEM_PROMPT,
+                &user_prompt,
+                "OpenAI is not configured yet. Sign in with ChatGPT or add an API key in Settings -> AI Provider.",
+                progress,
+            )
+            .await?;
+
+        parse_json_response(&content)
+    }
 }
 
 #[cfg(test)]
@@ -716,6 +1072,52 @@ mod tests {
         }
         let text = acc.finish().unwrap();
         assert_eq!(text, r#"{"title":"Engineer"}"#);
+    }
+
+    #[test]
+    fn emits_section_progress_events_as_translation_streams() {
+        use std::sync::{Arc, Mutex};
+
+        let events: Arc<Mutex<Vec<TranslationProgressEvent>>> = Arc::new(Mutex::new(Vec::new()));
+        let captured = events.clone();
+        let mut tracker = TranslationStreamTracker::new(StreamProgressContext {
+            callback: Arc::new(move |ev| {
+                captured.lock().unwrap().push(ev);
+            }),
+            model: "gpt-5-mini".into(),
+            target_language: "Portuguese".into(),
+            estimated_output_chars: 1200,
+        });
+
+        let mut acc = ResponsesSseAccumulator::default();
+        let lines = [
+            r#"data: {"type":"response.created"}"#,
+            "",
+            r#"data: {"type":"response.reasoning_summary_text.delta","delta":"Checking titles"}"#,
+            "",
+            r#"data: {"type":"response.output_text.delta","delta":"{\"labels\":{\"profile\":\"Perfil\"},\"summary\":\"Resumo\""}"#,
+            "",
+            r#"data: {"type":"response.output_text.delta","delta":",\"experiences\":[{\"sourceId\":\"e1\",\"role\":\"Engenheiro\"}]}"}"#,
+            "",
+            r#"data: {"type":"response.completed","response":{"id":"resp_456"}}"#,
+            "",
+        ];
+        for line in lines {
+            acc.push_line_with_tracker(line, Some(&mut tracker)).unwrap();
+        }
+        assert!(acc.completed);
+        let output = acc.finish().unwrap();
+        assert!(output.contains("Engenheiro"));
+
+        let list = events.lock().unwrap();
+        assert!(list.iter().any(|e| e.stage == "connecting"));
+        assert!(list.iter().any(|e| e.message.contains("terminology")));
+        assert!(list.iter().any(|e| e.message.contains("work experience")));
+        assert!(list
+            .last()
+            .unwrap()
+            .completed_sections
+            .contains(&"Summary".to_string()));
     }
 
     #[test]

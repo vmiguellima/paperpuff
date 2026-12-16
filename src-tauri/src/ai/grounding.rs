@@ -480,6 +480,8 @@ pub fn ground_tailored_cv(
         skills,
         languages,
         custom_sections,
+        language: None,
+        labels: None,
     };
 
     let report = GroundingReport {
@@ -490,6 +492,253 @@ pub fn ground_tailored_cv(
     };
 
     (doc, report)
+}
+
+/// Anchors an AI-translated `RawTranslatedCv` back to the source document so that no entries,
+/// `sourceId`s, dates, contact details, URLs, or `included` flags can ever be fabricated,
+/// dropped, or corrupted during translation.
+pub fn ground_translated_cv(
+    original: &CvDocument,
+    translated: crate::ai::provider::RawTranslatedCv,
+    target_language: &str,
+    suggested_labels: Option<&crate::domain::cv::CvLabels>,
+) -> CvDocument {
+    let pick = |candidate: &str, fallback: &str| -> String {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            fallback.to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+
+    let pick_highlights = |candidate: &[String], fallback: &[String]| -> Vec<String> {
+        let cleaned: Vec<String> = candidate
+            .iter()
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            fallback.to_vec()
+        } else {
+            cleaned
+        }
+    };
+
+    let exp_map: HashMap<&str, &crate::ai::provider::RawTranslatedExperience> = translated
+        .experiences
+        .iter()
+        .map(|e| (e.source_id.as_str(), e))
+        .collect();
+    let experiences: Vec<TailoredExperience> = original
+        .experiences
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = exp_map.get(orig.source_id.as_str()) {
+                TailoredExperience {
+                    source_id: orig.source_id.clone(),
+                    role: pick(&tr.role, &orig.role),
+                    company: orig.company.clone(),
+                    location: pick(&tr.location, &orig.location),
+                    start_date: orig.start_date.clone(),
+                    end_date: orig.end_date.clone(),
+                    current: orig.current,
+                    highlights: pick_highlights(&tr.highlights, &orig.highlights),
+                    included: orig.included,
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let edu_map: HashMap<&str, &crate::ai::provider::RawTranslatedEducation> = translated
+        .education
+        .iter()
+        .map(|e| (e.source_id.as_str(), e))
+        .collect();
+    let education: Vec<TailoredEducation> = original
+        .education
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = edu_map.get(orig.source_id.as_str()) {
+                TailoredEducation {
+                    source_id: orig.source_id.clone(),
+                    degree: pick(&tr.degree, &orig.degree),
+                    field_of_study: pick(&tr.field_of_study, &orig.field_of_study),
+                    institution: pick(&tr.institution, &orig.institution),
+                    location: pick(&tr.location, &orig.location),
+                    start_date: orig.start_date.clone(),
+                    end_date: orig.end_date.clone(),
+                    honors: pick(&tr.honors, &orig.honors),
+                    highlights: pick_highlights(&tr.highlights, &orig.highlights),
+                    included: orig.included,
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let skill_map: HashMap<&str, &crate::ai::provider::RawTranslatedSkill> = translated
+        .skills
+        .iter()
+        .map(|s| (s.source_id.as_str(), s))
+        .collect();
+    let skills: Vec<TailoredSkill> = original
+        .skills
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = skill_map.get(orig.source_id.as_str()) {
+                TailoredSkill {
+                    source_id: orig.source_id.clone(),
+                    name: pick(&tr.name, &orig.name),
+                    category: pick(&tr.category, &orig.category),
+                    included: orig.included,
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let lang_map: HashMap<&str, &crate::ai::provider::RawTranslatedLanguage> = translated
+        .languages
+        .iter()
+        .map(|l| (l.source_id.as_str(), l))
+        .collect();
+    let languages: Vec<TailoredLanguage> = original
+        .languages
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = lang_map.get(orig.source_id.as_str()) {
+                TailoredLanguage {
+                    source_id: orig.source_id.clone(),
+                    name: pick(&tr.name, &orig.name),
+                    proficiency: pick(&tr.proficiency, &orig.proficiency),
+                    included: orig.included,
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let custom_map: HashMap<&str, &crate::ai::provider::RawTranslatedCustomSection> = translated
+        .custom_sections
+        .iter()
+        .map(|s| (s.source_id.as_str(), s))
+        .collect();
+    let custom_sections: Vec<TailoredCustomSection> = original
+        .custom_sections
+        .iter()
+        .map(|orig_sec| {
+            let tr_sec = custom_map.get(orig_sec.source_id.as_str()).copied();
+            let item_map: HashMap<&str, &crate::ai::provider::RawTranslatedCustomSectionItem> =
+                tr_sec
+                    .map(|s| s.items.iter().map(|i| (i.source_id.as_str(), i)).collect())
+                    .unwrap_or_default();
+
+            let items = orig_sec
+                .items
+                .iter()
+                .map(|orig_item| {
+                    if let Some(tr_item) = item_map.get(orig_item.source_id.as_str()) {
+                        TailoredCustomSectionItem {
+                            source_id: orig_item.source_id.clone(),
+                            title: pick(&tr_item.title, &orig_item.title),
+                            subtitle: pick(&tr_item.subtitle, &orig_item.subtitle),
+                            location: pick(&tr_item.location, &orig_item.location),
+                            url: orig_item.url.clone(),
+                            start_date: orig_item.start_date.clone(),
+                            end_date: orig_item.end_date.clone(),
+                            current: orig_item.current,
+                            highlights: pick_highlights(&tr_item.highlights, &orig_item.highlights),
+                            included: orig_item.included,
+                        }
+                    } else {
+                        orig_item.clone()
+                    }
+                })
+                .collect();
+
+            TailoredCustomSection {
+                source_id: orig_sec.source_id.clone(),
+                title: tr_sec
+                    .map(|s| pick(&s.title, &orig_sec.title))
+                    .unwrap_or_else(|| orig_sec.title.clone()),
+                items,
+                included: orig_sec.included,
+            }
+        })
+        .collect();
+
+    let mut contact = original.contact.clone();
+    let tr_location = if !translated.contact_location.trim().is_empty() {
+        translated.contact_location.trim()
+    } else {
+        translated
+            .contact
+            .as_ref()
+            .map(|c| c.location.trim())
+            .unwrap_or("")
+    };
+    if !original.contact.location.trim().is_empty() && !tr_location.is_empty() {
+        contact.location = tr_location.to_string();
+    }
+    let tr_headline = if !translated.contact_headline.trim().is_empty() {
+        translated.contact_headline.trim()
+    } else {
+        translated
+            .contact
+            .as_ref()
+            .map(|c| c.headline.trim())
+            .unwrap_or("")
+    };
+    if !original.contact.headline.trim().is_empty() && !tr_headline.is_empty() {
+        contact.headline = tr_headline.to_string();
+    }
+
+    let fallback_labels = crate::domain::cv::CvLabels::resolve(suggested_labels);
+    let resolved_labels = match translated.labels {
+        Some(tr_labels) => crate::domain::cv::CvLabels {
+            profile: pick(&tr_labels.profile, &fallback_labels.profile),
+            experience: pick(&tr_labels.experience, &fallback_labels.experience),
+            education: pick(&tr_labels.education, &fallback_labels.education),
+            skills: pick(&tr_labels.skills, &fallback_labels.skills),
+            languages: pick(&tr_labels.languages, &fallback_labels.languages),
+            contact: pick(&tr_labels.contact, &fallback_labels.contact),
+            present: pick(&tr_labels.present, &fallback_labels.present),
+            core_skills: pick(&tr_labels.core_skills, &fallback_labels.core_skills),
+        },
+        None => fallback_labels,
+    };
+
+    let target_lang = target_language.trim();
+    CvDocument {
+        contact,
+        target_role: if original.target_role.trim().is_empty() {
+            String::new()
+        } else {
+            pick(&translated.target_role, &original.target_role)
+        },
+        summary: if original.summary.trim().is_empty() {
+            String::new()
+        } else {
+            pick(&translated.summary, &original.summary)
+        },
+        experiences,
+        education,
+        skills,
+        languages,
+        custom_sections,
+        language: if target_lang.is_empty() {
+            original.language.clone()
+        } else {
+            Some(target_lang.to_string())
+        },
+        labels: Some(resolved_labels),
+    }
 }
 
 fn clean_string_list(items: Vec<String>) -> Vec<String> {
@@ -698,5 +947,135 @@ mod tests {
             .integrity_notes
             .iter()
             .any(|n| n.contains("Mandarin")));
+    }
+
+    #[test]
+    fn grounds_translated_cv_without_fabricating_or_corrupting_facts() {
+        let original = CvDocument {
+            contact: ContactInfo {
+                full_name: "Inês Ferreira".into(),
+                headline: "".into(),
+                email: "ines@example.com".into(),
+                phone: "+351 912 345 678".into(),
+                location: "Lisbon, Portugal".into(),
+                website: "ines.dev".into(),
+                linkedin: "linkedin.com/in/ines".into(),
+                github: "github.com/ines".into(),
+            },
+            target_role: "Senior Software Engineer".into(),
+            summary: "Systems engineer building reliable desktop apps.".into(),
+            experiences: vec![TailoredExperience {
+                source_id: "exp-1".into(),
+                role: "Senior Software Engineer".into(),
+                company: "Atlantic Labs".into(),
+                location: "Lisbon".into(),
+                start_date: "2023-01".into(),
+                end_date: None,
+                current: true,
+                highlights: vec!["Built encrypted SQLite storage.".into()],
+                included: true,
+            }],
+            education: vec![TailoredEducation {
+                source_id: "edu-1".into(),
+                degree: "MSc".into(),
+                field_of_study: "Computer Science".into(),
+                institution: "IST".into(),
+                location: "Lisbon".into(),
+                start_date: "2017".into(),
+                end_date: Some("2022".into()),
+                honors: "With Distinction".into(),
+                highlights: vec![],
+                included: true,
+            }],
+            skills: vec![TailoredSkill {
+                source_id: "sk-1".into(),
+                name: "Rust".into(),
+                category: "Languages".into(),
+                included: true,
+            }],
+            languages: vec![TailoredLanguage {
+                source_id: "lang-1".into(),
+                name: "English".into(),
+                proficiency: "Fluent".into(),
+                included: false,
+            }],
+            custom_sections: vec![],
+            language: Some("en".into()),
+            labels: None,
+        };
+
+        // Simulated LLM translation that tries to add a fake experience and translate valid fields.
+        let llm_output = crate::ai::provider::RawTranslatedCv {
+            contact_location: "Lisboa, Portugal".into(),
+            target_role: "Engenheira de Software Sénior".into(),
+            summary: "Engenheira de sistemas focada em aplicações desktop fiáveis.".into(),
+            experiences: vec![
+                crate::ai::provider::RawTranslatedExperience {
+                    source_id: "exp-1".into(),
+                    role: "Engenheira de Software Sénior".into(),
+                    location: "Lisboa".into(),
+                    highlights: vec!["Desenvolveu armazenamento SQLite encriptado.".into()],
+                },
+                crate::ai::provider::RawTranslatedExperience {
+                    source_id: "fake-exp".into(),
+                    role: "CTO".into(),
+                    location: "Mars".into(),
+                    highlights: vec!["Invented work.".into()],
+                },
+            ],
+            education: vec![crate::ai::provider::RawTranslatedEducation {
+                source_id: "edu-1".into(),
+                degree: "Mestrado".into(),
+                field_of_study: "Engenharia Informática".into(),
+                institution: "IST".into(),
+                location: "Lisboa".into(),
+                honors: "Com Distinção".into(),
+                highlights: vec![],
+            }],
+            skills: vec![crate::ai::provider::RawTranslatedSkill {
+                source_id: "sk-1".into(),
+                name: "Rust".into(),
+                category: "Linguagens".into(),
+            }],
+            languages: vec![crate::ai::provider::RawTranslatedLanguage {
+                source_id: "lang-1".into(),
+                name: "Inglês".into(),
+                proficiency: "Fluente".into(),
+            }],
+            custom_sections: vec![],
+            labels: Some(crate::domain::cv::CvLabels {
+                profile: "Perfil".into(),
+                experience: "Experiência".into(),
+                education: "Formação".into(),
+                skills: "Competências".into(),
+                languages: "Idiomas".into(),
+                contact: "Contacto".into(),
+                present: "Atual".into(),
+                core_skills: "Principais".into(),
+            }),
+            ..Default::default()
+        };
+
+        let grounded = ground_translated_cv(&original, llm_output, "pt", None);
+
+        // Immutable identity, company, dates, and included flags stay anchored to original
+        assert_eq!(grounded.contact.full_name, "Inês Ferreira");
+        assert_eq!(grounded.contact.email, "ines@example.com");
+        assert_eq!(grounded.contact.location, "Lisboa, Portugal");
+        assert_eq!(grounded.experiences.len(), 1);
+        assert_eq!(grounded.experiences[0].company, "Atlantic Labs");
+        assert_eq!(grounded.experiences[0].start_date, "2023-01");
+        assert!(grounded.experiences[0].current);
+        assert!(grounded.experiences[0].included);
+        assert_eq!(grounded.experiences[0].role, "Engenheira de Software Sénior");
+        assert_eq!(grounded.education[0].degree, "Mestrado");
+        assert_eq!(grounded.education[0].start_date, "2017");
+        assert_eq!(grounded.skills[0].category, "Linguagens");
+        assert!(grounded.skills[0].included);
+        assert_eq!(grounded.languages[0].name, "Inglês");
+        assert_eq!(grounded.languages[0].proficiency, "Fluente");
+        assert!(!grounded.languages[0].included);
+        assert_eq!(grounded.language.as_deref(), Some("pt"));
+        assert_eq!(grounded.resolved_labels().experience, "Experiência");
     }
 }

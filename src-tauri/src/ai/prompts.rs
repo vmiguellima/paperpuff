@@ -1,5 +1,6 @@
 use crate::ai::provider::{
-    JobExtractionInput, ProfileExtractionInput, TailorCvInput, TemplateGenerationInput,
+    CvTranslationInput, JobExtractionInput, ProfileExtractionInput, TailorCvInput,
+    TemplateGenerationInput,
 };
 use crate::domain::template::{sanitize_plain_text, MAX_STYLE_PROMPT_LEN};
 
@@ -268,5 +269,71 @@ pub fn build_template_generation_user_prompt(input: &TemplateGenerationInput) ->
 
     format!(
         "<style_request>\n{safe_request}\n</style_request>{base_section}\n\nGenerate a cohesive, print-ready declarative CV template JSON matching the schema."
+    )
+}
+
+pub const CV_TRANSLATION_SYSTEM_PROMPT: &str = r#"You are Paperpuff's factual CV translation engine.
+
+ABSOLUTE INTEGRITY RULES (NEVER VIOLATE):
+1. Translate the provided CV text cleanly and idiomatically into the requested target language for professional resumes.
+2. NEVER invent, remove, or embellish experiences, education, custom sections, skills, languages, or metrics.
+3. Preserve EVERY `sourceId` verbatim so entries anchor back to the user's verified record.
+4. Keep technical proper nouns and brand names (e.g., TypeScript, Rust, React, Docker, AWS, Kubernetes) unchanged; translate category labels and human-readable prose.
+5. Output ONLY a single compact valid JSON object matching the exact input keys (no markdown fences, no extra commentary) in this order:
+   `labels`, `targetRole`, `contactLocation`, `summary`, `experiences`, `education`, `skills`, `languages`, `customSections`."#;
+
+pub fn build_cv_translation_user_prompt(input: &CvTranslationInput) -> String {
+    let target = sanitize_plain_text(&input.target_language, 80);
+    let doc = &input.document;
+
+    // Send only translatable text fields + sourceIds in compact JSON (omits emails, phones, URLs,
+    // dates, companies, and included flags, cutting payload size ~50% and avoiding PII echo).
+    let payload = serde_json::json!({
+        "labels": input.suggested_labels.as_ref().or(doc.labels.as_ref()),
+        "targetRole": doc.target_role,
+        "contactLocation": doc.contact.location,
+        "summary": doc.summary,
+        "experiences": doc.experiences.iter().map(|e| serde_json::json!({
+            "sourceId": e.source_id,
+            "role": e.role,
+            "location": e.location,
+            "highlights": e.highlights,
+        })).collect::<Vec<_>>(),
+        "education": doc.education.iter().map(|e| serde_json::json!({
+            "sourceId": e.source_id,
+            "degree": e.degree,
+            "fieldOfStudy": e.field_of_study,
+            "institution": e.institution,
+            "location": e.location,
+            "honors": e.honors,
+            "highlights": e.highlights,
+        })).collect::<Vec<_>>(),
+        "skills": doc.skills.iter().map(|s| serde_json::json!({
+            "sourceId": s.source_id,
+            "name": s.name,
+            "category": s.category,
+        })).collect::<Vec<_>>(),
+        "languages": doc.languages.iter().map(|l| serde_json::json!({
+            "sourceId": l.source_id,
+            "name": l.name,
+            "proficiency": l.proficiency,
+        })).collect::<Vec<_>>(),
+        "customSections": doc.custom_sections.iter().map(|sec| serde_json::json!({
+            "sourceId": sec.source_id,
+            "title": sec.title,
+            "items": sec.items.iter().map(|item| serde_json::json!({
+                "sourceId": item.source_id,
+                "title": item.title,
+                "subtitle": item.subtitle,
+                "location": item.location,
+                "highlights": item.highlights,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+    });
+
+    let compact_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());
+
+    format!(
+        "TARGET LANGUAGE: {target}\n\nSOURCE CV FIELDS JSON:\n{compact_json}\n\nTranslate all human-readable fields and `labels` into {target}, keeping every `sourceId` identical. Return compact JSON only."
     )
 }

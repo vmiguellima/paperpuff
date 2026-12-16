@@ -6,15 +6,16 @@ use serde_json::json;
 use crate::ai::json_extract::parse_json_response;
 use crate::ai::openai::{extract_api_error_message, RawExtractedJob};
 use crate::ai::prompts::{
-    build_cv_tailoring_user_prompt, build_job_extraction_user_prompt,
-    build_profile_extraction_user_prompt, build_template_generation_user_prompt,
-    CV_TAILORING_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
+    build_cv_tailoring_user_prompt, build_cv_translation_user_prompt,
+    build_job_extraction_user_prompt, build_profile_extraction_user_prompt,
+    build_template_generation_user_prompt, CV_TAILORING_SYSTEM_PROMPT,
+    CV_TRANSLATION_SYSTEM_PROMPT, JOB_EXTRACTION_SYSTEM_PROMPT, PROFILE_EXTRACTION_SYSTEM_PROMPT,
     TEMPLATE_GENERATION_SYSTEM_PROMPT,
 };
 use crate::ai::provider::{
-    AiProvider, JobExtractionInput, ProfileExtractionInput, ProviderRuntimeConfig,
-    RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput, TailorCvInput,
-    TemplateGenerationInput,
+    AiProvider, CvTranslationInput, JobExtractionInput, ProfileExtractionInput,
+    ProviderRuntimeConfig, RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput,
+    RawTranslatedCv, TailorCvInput, TemplateGenerationInput,
 };
 use crate::domain::job::JobPosting;
 use crate::domain::settings::ProviderMetadata;
@@ -23,7 +24,7 @@ use crate::security::url_guard::validate_provider_base_url;
 
 const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
-const REQUEST_TIMEOUT_SECS: u64 = 60;
+const REQUEST_TIMEOUT_SECS: u64 = 150;
 
 pub struct AnthropicProvider;
 
@@ -183,6 +184,25 @@ impl AiProvider for AnthropicProvider {
         let user_prompt = build_template_generation_user_prompt(input);
         let content = self
             .invoke_messages(config, TEMPLATE_GENERATION_SYSTEM_PROMPT, &user_prompt)
+            .await?;
+        parse_json_response(&content)
+    }
+
+    async fn translate_cv(
+        &self,
+        input: &CvTranslationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawTranslatedCv> {
+        input.emit_progress(crate::ai::provider::TranslationProgressEvent {
+            stage: "translating".into(),
+            message: format!("Translating CV to {} with Anthropic…", input.target_language),
+            detail: Some(format!("Anthropic ({})", config.model)),
+            percent: 25,
+            completed_sections: vec![],
+        });
+        let user_prompt = build_cv_translation_user_prompt(input);
+        let content = self
+            .invoke_messages(config, CV_TRANSLATION_SYSTEM_PROMPT, &user_prompt)
             .await?;
         parse_json_response(&content)
     }
