@@ -364,7 +364,7 @@ impl AiProvider for LocalExtractiveProvider {
         &self,
         _input: &crate::ai::provider::CvTranslationInput,
         _config: &ProviderRuntimeConfig,
-    ) -> AppResult<crate::domain::cv::CvDocument> {
+    ) -> AppResult<crate::ai::provider::RawTranslatedCv> {
         Err(crate::error::AppError::Validation(
             "Automatic AI translation requires an AI provider (OpenAI, Anthropic, Gemini, or a local OpenAI-compatible server). Configure one in Settings -> AI Provider, or apply localized section headers and edit manually offline.".into(),
         ))

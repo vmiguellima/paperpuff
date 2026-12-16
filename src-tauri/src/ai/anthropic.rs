@@ -15,9 +15,8 @@ use crate::ai::prompts::{
 use crate::ai::provider::{
     AiProvider, CvTranslationInput, JobExtractionInput, ProfileExtractionInput,
     ProviderRuntimeConfig, RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput,
-    TailorCvInput, TemplateGenerationInput,
+    RawTranslatedCv, TailorCvInput, TemplateGenerationInput,
 };
-use crate::domain::cv::CvDocument;
 use crate::domain::job::JobPosting;
 use crate::domain::settings::ProviderMetadata;
 use crate::error::{AppError, AppResult};
@@ -25,7 +24,7 @@ use crate::security::url_guard::validate_provider_base_url;
 
 const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
-const REQUEST_TIMEOUT_SECS: u64 = 60;
+const REQUEST_TIMEOUT_SECS: u64 = 150;
 
 pub struct AnthropicProvider;
 
@@ -193,7 +192,14 @@ impl AiProvider for AnthropicProvider {
         &self,
         input: &CvTranslationInput,
         config: &ProviderRuntimeConfig,
-    ) -> AppResult<CvDocument> {
+    ) -> AppResult<RawTranslatedCv> {
+        input.emit_progress(crate::ai::provider::TranslationProgressEvent {
+            stage: "translating".into(),
+            message: format!("Translating CV to {} with Anthropic…", input.target_language),
+            detail: Some(format!("Anthropic ({})", config.model)),
+            percent: 25,
+            completed_sections: vec![],
+        });
         let user_prompt = build_cv_translation_user_prompt(input);
         let content = self
             .invoke_messages(config, CV_TRANSLATION_SYSTEM_PROMPT, &user_prompt)

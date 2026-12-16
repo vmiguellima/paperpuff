@@ -15,6 +15,7 @@ import {
   type OAuthAccountStatus,
   type ProviderConfig,
   type ProviderMetadata,
+  type TranslationProgressEvent,
 } from "../../types/domain";
 import {
   applyLanguagePresetToDocument,
@@ -49,6 +50,12 @@ interface CvLanguageModalProps {
 
 const CUSTOM_LANGUAGE_VALUE = "__custom__";
 
+function formatElapsed(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
 export function CvLanguageModal({
   open,
   mode,
@@ -81,6 +88,8 @@ export function CvLanguageModal({
   const [customLanguageName, setCustomLanguageName] = useState("");
   const [providerId, setProviderId] = useState(activeProviderId);
   const [translating, setTranslating] = useState(false);
+  const [progress, setProgress] = useState<TranslationProgressEvent | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const onlineProviders = useMemo(
@@ -119,8 +128,21 @@ export function CvLanguageModal({
       setProviderId(firstConfiguredOnlineProviderId);
       setError(null);
       setTranslating(false);
+      setProgress(null);
+      setElapsedSeconds(0);
     }
   }, [open, initialPresetCode, firstConfiguredOnlineProviderId]);
+
+  useEffect(() => {
+    if (!translating) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [translating]);
 
   const isCustom = selectedPreset === CUSTOM_LANGUAGE_VALUE;
   const preset = isCustom ? undefined : findLanguagePreset(selectedPreset);
@@ -152,6 +174,23 @@ export function CvLanguageModal({
         selectedOAuthStatus
       )
   );
+
+  // Sections present in this CV so the progress checklist reflects the user's real document.
+  const trackedSections = useMemo(() => {
+    const sections = ["Headers"];
+    if (sourceDocument.summary.trim() || sourceDocument.targetRole.trim()) {
+      sections.push("Summary");
+    }
+    if (sourceDocument.experiences.length > 0) sections.push("Experience");
+    if (sourceDocument.education.length > 0) sections.push("Education");
+    if (sourceDocument.skills.length > 0) sections.push("Skills");
+    if (sourceDocument.languages.length > 0) sections.push("Languages");
+    if ((sourceDocument.customSections ?? []).length > 0) {
+      sections.push("Custom sections");
+    }
+    sections.push("Fact check");
+    return sections;
+  }, [sourceDocument]);
 
   const languageOptions = [
     ...CV_LANGUAGE_PRESETS.map((p) => ({
@@ -215,7 +254,23 @@ export function CvLanguageModal({
     }
     setError(null);
     setTranslating(true);
+    setElapsedSeconds(0);
+    setProgress({
+      stage: "preparing",
+      message: `Preparing CV sections for ${targetLanguageName}…`,
+      detail: selectedProvider
+        ? `${selectedProvider.name} (${selectedConfig?.model || selectedProvider.defaultModel})`
+        : null,
+      percent: 6,
+      completedSections: [],
+    });
+
+    let unlisten: (() => void) | null = null;
     try {
+      unlisten = await api.onCvTranslationProgress((evt) => {
+        setProgress(evt);
+      });
+
       const result = await api.translateCvDocument(
         sourceDocument,
         targetLanguagePromptName,
@@ -234,7 +289,11 @@ export function CvLanguageModal({
     } catch (err) {
       setError(formatApiError(err));
     } finally {
+      if (unlisten) {
+        unlisten();
+      }
       setTranslating(false);
+      setProgress(null);
     }
   };
 
@@ -246,6 +305,11 @@ export function CvLanguageModal({
     mode === "add-version"
       ? "Store another language version of your General CV. Translate with AI or localize the headers and edit manually offline."
       : "Translate this CV's headings, labels, and text into another language while keeping dates, companies, and facts intact.";
+
+  const completedSectionSet = useMemo(
+    () => new Set(progress?.completedSections ?? []),
+    [progress?.completedSections]
+  );
 
   return (
     <Modal
@@ -260,6 +324,7 @@ export function CvLanguageModal({
         <p className="text-muted" style={{ margin: 0 }}>
           {modalDescription}
         </p>
+
         <div className="field">
           <label htmlFor="cv-lang-modal-select">Target language</label>
           <Select
@@ -289,7 +354,7 @@ export function CvLanguageModal({
           </div>
         )}
 
-        {preset && (
+        {preset && !translating && (
           <div className="cv-lang-preview-strip" aria-label="Section headers preview">
             <IconGlobe size={13} />
             <span>
@@ -300,7 +365,7 @@ export function CvLanguageModal({
           </div>
         )}
 
-        {onlineProviders.length > 0 && (
+        {onlineProviders.length > 0 && !translating && (
           <div className="field">
             <div className="row-between">
               <label htmlFor="cv-lang-provider-select">AI provider (optional)</label>
@@ -328,32 +393,82 @@ export function CvLanguageModal({
           </div>
         )}
 
+        {translating && progress && (
+          <div
+            className="cv-translate-progress"
+            role="status"
+            aria-live="polite"
+            aria-label="CV translation progress"
+          >
+            <div className="cv-translate-progress-head">
+              <span className="cv-translate-progress-status">
+                <span className="spinner" aria-hidden="true" />
+                <span>{progress.message}</span>
+              </span>
+              <span className="cv-translate-progress-timer">
+                {formatElapsed(elapsedSeconds)}
+              </span>
+            </div>
+
+            <div
+              className="cv-translate-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.percent}
+            >
+              <div
+                className="cv-translate-progress-fill"
+                style={{ width: `${Math.max(8, Math.min(100, progress.percent))}%` }}
+              />
+            </div>
+
+            <div className="cv-translate-sections" aria-label="CV sections progress">
+              {trackedSections.map((section) => {
+                const isDone = completedSectionSet.has(section);
+                return (
+                  <span
+                    key={section}
+                    className={`cv-translate-section-pill ${isDone ? "done" : ""}`}
+                  >
+                    {isDone ? "✓ " : ""}
+                    {section}
+                  </span>
+                );
+              })}
+            </div>
+
+            <div className="cv-translate-progress-foot">
+              {progress.detail && <span>{progress.detail}</span>}
+              {elapsedSeconds >= 8 && (
+                <span>
+                  Translating all sections carefully while keeping dates, companies, and facts grounded.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className="notice notice-error" role="alert">
             <span>{error}</span>
           </div>
         )}
 
-        {mode === "add-version" ? (
+        {!translating && mode === "add-version" ? (
           <div className="cv-lang-action-grid">
             <button
               type="button"
               id="cv-lang-ai-create-btn"
               className="prefill-choice-btn"
-              disabled={translating || !aiReady || !targetLanguageName}
+              disabled={!aiReady || !targetLanguageName}
               onClick={handleAiTranslate}
             >
               <span className="prefill-choice-icon" aria-hidden="true">
-                {translating ? (
-                  <span className="spinner" />
-                ) : (
-                  <IconSparkles size={16} />
-                )}
+                <IconSparkles size={16} />
               </span>
               <span>
-                <span className="prefill-choice-title">
-                  {translating ? "Translating CV…" : "Translate with AI"}
-                </span>
+                <span className="prefill-choice-title">Translate with AI</span>
                 <span className="prefill-choice-sub">
                   {aiReady
                     ? `Uses ${selectedProvider?.name ?? "your AI provider"} · keeps facts grounded`
@@ -366,7 +481,7 @@ export function CvLanguageModal({
               type="button"
               id="cv-lang-manual-create-btn"
               className="prefill-choice-btn"
-              disabled={translating || !targetLanguageName}
+              disabled={!targetLanguageName}
               onClick={handleManualApply}
             >
               <span className="prefill-choice-icon" aria-hidden="true">
@@ -380,12 +495,12 @@ export function CvLanguageModal({
               </span>
             </button>
           </div>
-        ) : (
+        ) : !translating ? (
           <div className="modal-footer" style={{ padding: 0, borderTop: "none" }}>
             <button
               type="button"
               className="btn btn-sm"
-              disabled={translating || !targetLanguageName}
+              disabled={!targetLanguageName}
               onClick={handleManualApply}
             >
               <IconEdit size={13} />
@@ -395,23 +510,14 @@ export function CvLanguageModal({
               type="button"
               id="cv-lang-ai-translate-btn"
               className="btn btn-primary btn-sm"
-              disabled={translating || !aiReady || !targetLanguageName}
+              disabled={!aiReady || !targetLanguageName}
               onClick={handleAiTranslate}
             >
-              {translating ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  Translating…
-                </>
-              ) : (
-                <>
-                  <IconSparkles size={13} />
-                  Translate with AI
-                </>
-              )}
+              <IconSparkles size={13} />
+              Translate with AI
             </button>
           </div>
-        )}
+        ) : null}
       </div>
     </Modal>
   );

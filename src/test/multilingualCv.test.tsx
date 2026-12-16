@@ -347,4 +347,98 @@ describe("GeneralCvView & ApplicationWorkspace language menu and AI translation"
     ).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole("button", { name: "Save CV changes" })).toBeEnabled();
   });
+
+  it("displays live translation progress, section pills, and streamed details while translating", async () => {
+    const enDoc = buildGeneralCvDocument(sampleProfile);
+    let emitProgress: ((evt: import("../types/domain").TranslationProgressEvent) => void) | null =
+      null;
+    let resolveTranslation: ((res: import("../types/domain").TranslatedCvResult) => void) | null =
+      null;
+
+    const progressSpy = vi
+      .spyOn(api, "onCvTranslationProgress")
+      .mockImplementation(async (handler) => {
+        emitProgress = handler;
+        return () => {
+          emitProgress = null;
+        };
+      });
+    const translateSpy = vi.spyOn(api, "translateCvDocument").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveTranslation = resolve;
+        })
+    );
+
+    const onCreate = vi.fn();
+    render(
+      <GeneralCvView
+        profile={sampleProfile}
+        document={enDoc}
+        isCustomized={false}
+        profileOutOfSync={false}
+        layoutId={DEFAULT_LAYOUT_ID}
+        pageSize="a4"
+        activeProviderId="openai"
+        providers={[openAiProvider]}
+        providerConfigs={{ openai: { model: "gpt-4o-mini", baseUrl: null } }}
+        keyStatuses={[
+          { providerId: "openai", configured: true, storageBackend: "OS Keyring" },
+        ]}
+        oauthStatuses={[]}
+        onDocumentChange={vi.fn()}
+        onCreateLanguageVersion={onCreate}
+        onResetToProfile={vi.fn()}
+        onLayoutChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onOpenProfile={vi.fn()}
+        onImportCv={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /CV language: English/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Add another language CV/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Translate with AI/i }));
+
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText(/Preparing CV sections/i)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(emitProgress).not.toBeNull();
+    });
+
+    const { act } = await import("@testing-library/react");
+    act(() => {
+      emitProgress?.({
+        stage: "translating",
+        message: "Translating work experience…",
+        detail: "OpenAI (gpt-4o-mini) · 1.4k chars received",
+        percent: 64,
+        completedSections: ["Headers", "Summary"],
+      });
+    });
+
+    expect(screen.getByText("Translating work experience…")).toBeInTheDocument();
+    expect(
+      screen.getByText("OpenAI (gpt-4o-mini) · 1.4k chars received")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "64");
+    expect(screen.getByText("✓ Headers")).toBeInTheDocument();
+    expect(screen.getByText("✓ Summary")).toBeInTheDocument();
+
+    act(() => {
+      resolveTranslation?.({
+        document: { ...enDoc, language: "pt" },
+        providerUsed: "OpenAI (gpt-4o-mini)",
+      });
+    });
+
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledTimes(1);
+    });
+
+    progressSpy.mockRestore();
+    translateSpy.mockRestore();
+  });
 });

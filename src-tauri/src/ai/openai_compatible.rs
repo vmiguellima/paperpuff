@@ -12,9 +12,8 @@ use crate::ai::prompts::{
 use crate::ai::provider::{
     AiProvider, CvTranslationInput, JobExtractionInput, ProfileExtractionInput,
     ProviderRuntimeConfig, RawExtractedProfile, RawGeneratedTemplate, RawTailoredCvOutput,
-    TailorCvInput, TemplateGenerationInput,
+    RawTranslatedCv, TailorCvInput, TemplateGenerationInput,
 };
-use crate::domain::cv::CvDocument;
 use crate::domain::job::JobPosting;
 use crate::domain::settings::ProviderMetadata;
 use crate::error::AppResult;
@@ -151,8 +150,15 @@ impl AiProvider for OpenAiCompatibleProvider {
         &self,
         input: &CvTranslationInput,
         config: &ProviderRuntimeConfig,
-    ) -> AppResult<CvDocument> {
+    ) -> AppResult<RawTranslatedCv> {
         let base_url = config.base_url.as_deref().unwrap_or(DEFAULT_BASE_URL);
+        input.emit_progress(crate::ai::provider::TranslationProgressEvent {
+            stage: "translating".into(),
+            message: format!("Translating CV to {}…", input.target_language),
+            detail: Some(format!("OpenAI-Compatible ({})", config.model)),
+            percent: 25,
+            completed_sections: vec![],
+        });
         let user_prompt = build_cv_translation_user_prompt(input);
 
         let content = invoke_chat_completions(

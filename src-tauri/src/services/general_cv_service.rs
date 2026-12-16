@@ -132,6 +132,7 @@ pub async fn translate_cv_document(
     target_language_code: Option<String>,
     suggested_labels: Option<CvLabels>,
     provider_id_override: Option<String>,
+    on_progress: Option<crate::ai::provider::TranslationProgressCallback>,
 ) -> AppResult<TranslatedCvResult> {
     let target_name = target_language.trim().to_string();
     if target_name.is_empty() {
@@ -140,6 +141,20 @@ pub async fn translate_cv_document(
         ));
     }
 
+    let emit = |event: crate::ai::provider::TranslationProgressEvent| {
+        if let Some(cb) = &on_progress {
+            cb(event);
+        }
+    };
+
+    emit(crate::ai::provider::TranslationProgressEvent {
+        stage: "preparing".into(),
+        message: format!("Preparing CV sections for {target_name}…"),
+        detail: None,
+        percent: 8,
+        completed_sections: vec![],
+    });
+
     let settings = services.storage.get_settings()?;
     let provider_id = provider_id_override
         .filter(|id| !id.trim().is_empty())
@@ -147,6 +162,15 @@ pub async fn translate_cv_document(
 
     let provider = services.providers.get(&provider_id)?;
     let runtime_cfg = resolve_provider_runtime_config(services, &provider_id, &settings).await?;
+    let provider_label = format!("{} ({})", provider.metadata().name, runtime_cfg.model);
+
+    emit(crate::ai::provider::TranslationProgressEvent {
+        stage: "connecting".into(),
+        message: format!("Sending CV to {}…", provider.metadata().name),
+        detail: Some(provider_label.clone()),
+        percent: 14,
+        completed_sections: vec![],
+    });
 
     let normalized_code = target_language_code
         .as_deref()
@@ -159,9 +183,26 @@ pub async fn translate_cv_document(
         target_language: target_name.clone(),
         target_language_code: normalized_code.clone(),
         suggested_labels: suggested_labels.clone(),
+        on_progress: on_progress.clone(),
     };
 
     let raw_translated = provider.translate_cv(&input, &runtime_cfg).await?;
+
+    emit(crate::ai::provider::TranslationProgressEvent {
+        stage: "verifying".into(),
+        message: "Verifying dates, employers, and factual grounding…".into(),
+        detail: Some(provider_label.clone()),
+        percent: 94,
+        completed_sections: vec![
+            "Headers".into(),
+            "Summary".into(),
+            "Experience".into(),
+            "Education".into(),
+            "Skills".into(),
+            "Languages".into(),
+        ],
+    });
+
     let lang_tag = normalized_code.as_deref().unwrap_or(&target_name);
     let grounded = ground_translated_cv(
         &document,
@@ -170,9 +211,25 @@ pub async fn translate_cv_document(
         suggested_labels.as_ref(),
     );
 
+    emit(crate::ai::provider::TranslationProgressEvent {
+        stage: "done".into(),
+        message: "Translation ready".into(),
+        detail: Some(provider_label.clone()),
+        percent: 100,
+        completed_sections: vec![
+            "Headers".into(),
+            "Summary".into(),
+            "Experience".into(),
+            "Education".into(),
+            "Skills".into(),
+            "Languages".into(),
+            "Fact check".into(),
+        ],
+    });
+
     Ok(TranslatedCvResult {
         document: grounded,
-        provider_used: format!("{} ({})", provider.metadata().name, runtime_cfg.model),
+        provider_used: provider_label,
     })
 }
 

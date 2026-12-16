@@ -235,6 +235,14 @@ export interface TranslatedCvResult {
   providerUsed: string;
 }
 
+export interface TranslationProgressEvent {
+  stage: string;
+  message: string;
+  detail?: string | null;
+  percent: number;
+  completedSections: string[];
+}
+
 export interface CvLayoutMeta {
   id: string;
   name: string;

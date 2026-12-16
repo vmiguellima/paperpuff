@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   ApiKeyStatus,
@@ -27,6 +28,7 @@ import type {
   ScrapedJobPage,
   SecurityStatus,
   TranslatedCvResult,
+  TranslationProgressEvent,
   UserProfile,
 } from "../types/domain";
 
@@ -164,6 +166,16 @@ export const api = {
       suggestedLabels: suggestedLabels ?? null,
       providerId: providerId ?? null,
     }),
+  onCvTranslationProgress: async (
+    handler: (event: TranslationProgressEvent) => void
+  ): Promise<() => void> => {
+    if (!isTauriRuntime()) {
+      return () => {};
+    }
+    return listen<TranslationProgressEvent>("cv-translation-progress", (evt) => {
+      handler(evt.payload);
+    });
+  },
 
   // Scraping & Tailoring
   scrapeJobUrl: (url: string) =>

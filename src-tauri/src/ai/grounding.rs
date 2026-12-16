@@ -494,12 +494,12 @@ pub fn ground_tailored_cv(
     (doc, report)
 }
 
-/// Anchors an AI-translated `CvDocument` back to the source document so that no entries,
+/// Anchors an AI-translated `RawTranslatedCv` back to the source document so that no entries,
 /// `sourceId`s, dates, contact details, URLs, or `included` flags can ever be fabricated,
 /// dropped, or corrupted during translation.
 pub fn ground_translated_cv(
     original: &CvDocument,
-    translated: CvDocument,
+    translated: crate::ai::provider::RawTranslatedCv,
     target_language: &str,
     suggested_labels: Option<&crate::domain::cv::CvLabels>,
 ) -> CvDocument {
@@ -525,7 +525,7 @@ pub fn ground_translated_cv(
         }
     };
 
-    let exp_map: HashMap<&str, &TailoredExperience> = translated
+    let exp_map: HashMap<&str, &crate::ai::provider::RawTranslatedExperience> = translated
         .experiences
         .iter()
         .map(|e| (e.source_id.as_str(), e))
@@ -552,7 +552,7 @@ pub fn ground_translated_cv(
         })
         .collect();
 
-    let edu_map: HashMap<&str, &TailoredEducation> = translated
+    let edu_map: HashMap<&str, &crate::ai::provider::RawTranslatedEducation> = translated
         .education
         .iter()
         .map(|e| (e.source_id.as_str(), e))
@@ -580,7 +580,7 @@ pub fn ground_translated_cv(
         })
         .collect();
 
-    let skill_map: HashMap<&str, &TailoredSkill> = translated
+    let skill_map: HashMap<&str, &crate::ai::provider::RawTranslatedSkill> = translated
         .skills
         .iter()
         .map(|s| (s.source_id.as_str(), s))
@@ -602,7 +602,7 @@ pub fn ground_translated_cv(
         })
         .collect();
 
-    let lang_map: HashMap<&str, &TailoredLanguage> = translated
+    let lang_map: HashMap<&str, &crate::ai::provider::RawTranslatedLanguage> = translated
         .languages
         .iter()
         .map(|l| (l.source_id.as_str(), l))
@@ -624,7 +624,7 @@ pub fn ground_translated_cv(
         })
         .collect();
 
-    let custom_map: HashMap<&str, &TailoredCustomSection> = translated
+    let custom_map: HashMap<&str, &crate::ai::provider::RawTranslatedCustomSection> = translated
         .custom_sections
         .iter()
         .map(|s| (s.source_id.as_str(), s))
@@ -634,9 +634,10 @@ pub fn ground_translated_cv(
         .iter()
         .map(|orig_sec| {
             let tr_sec = custom_map.get(orig_sec.source_id.as_str()).copied();
-            let item_map: HashMap<&str, &TailoredCustomSectionItem> = tr_sec
-                .map(|s| s.items.iter().map(|i| (i.source_id.as_str(), i)).collect())
-                .unwrap_or_default();
+            let item_map: HashMap<&str, &crate::ai::provider::RawTranslatedCustomSectionItem> =
+                tr_sec
+                    .map(|s| s.items.iter().map(|i| (i.source_id.as_str(), i)).collect())
+                    .unwrap_or_default();
 
             let items = orig_sec
                 .items
@@ -673,13 +674,29 @@ pub fn ground_translated_cv(
         .collect();
 
     let mut contact = original.contact.clone();
-    if !original.contact.location.trim().is_empty() && !translated.contact.location.trim().is_empty()
-    {
-        contact.location = translated.contact.location.trim().to_string();
+    let tr_location = if !translated.contact_location.trim().is_empty() {
+        translated.contact_location.trim()
+    } else {
+        translated
+            .contact
+            .as_ref()
+            .map(|c| c.location.trim())
+            .unwrap_or("")
+    };
+    if !original.contact.location.trim().is_empty() && !tr_location.is_empty() {
+        contact.location = tr_location.to_string();
     }
-    if !original.contact.headline.trim().is_empty() && !translated.contact.headline.trim().is_empty()
-    {
-        contact.headline = translated.contact.headline.trim().to_string();
+    let tr_headline = if !translated.contact_headline.trim().is_empty() {
+        translated.contact_headline.trim()
+    } else {
+        translated
+            .contact
+            .as_ref()
+            .map(|c| c.headline.trim())
+            .unwrap_or("")
+    };
+    if !original.contact.headline.trim().is_empty() && !tr_headline.is_empty() {
+        contact.headline = tr_headline.to_string();
     }
 
     let fallback_labels = crate::domain::cv::CvLabels::resolve(suggested_labels);
@@ -987,66 +1004,45 @@ mod tests {
             labels: None,
         };
 
-        // Simulated LLM translation that tries to alter company/email/dates and add a fake experience.
-        let llm_output = CvDocument {
-            contact: ContactInfo {
-                full_name: "Changed Name".into(),
-                email: "evil@example.com".into(),
-                location: "Lisboa, Portugal".into(),
-                ..Default::default()
-            },
+        // Simulated LLM translation that tries to add a fake experience and translate valid fields.
+        let llm_output = crate::ai::provider::RawTranslatedCv {
+            contact_location: "Lisboa, Portugal".into(),
             target_role: "Engenheira de Software Sénior".into(),
             summary: "Engenheira de sistemas focada em aplicações desktop fiáveis.".into(),
             experiences: vec![
-                TailoredExperience {
+                crate::ai::provider::RawTranslatedExperience {
                     source_id: "exp-1".into(),
                     role: "Engenheira de Software Sénior".into(),
-                    company: "Fabricated Corp".into(),
                     location: "Lisboa".into(),
-                    start_date: "1999-01".into(),
-                    end_date: Some("2025".into()),
-                    current: false,
                     highlights: vec!["Desenvolveu armazenamento SQLite encriptado.".into()],
-                    included: false,
                 },
-                TailoredExperience {
+                crate::ai::provider::RawTranslatedExperience {
                     source_id: "fake-exp".into(),
                     role: "CTO".into(),
-                    company: "FakeCo".into(),
                     location: "Mars".into(),
-                    start_date: "2020".into(),
-                    end_date: None,
-                    current: true,
                     highlights: vec!["Invented work.".into()],
-                    included: true,
                 },
             ],
-            education: vec![TailoredEducation {
+            education: vec![crate::ai::provider::RawTranslatedEducation {
                 source_id: "edu-1".into(),
                 degree: "Mestrado".into(),
                 field_of_study: "Engenharia Informática".into(),
                 institution: "IST".into(),
                 location: "Lisboa".into(),
-                start_date: "2000".into(),
-                end_date: None,
                 honors: "Com Distinção".into(),
                 highlights: vec![],
-                included: true,
             }],
-            skills: vec![TailoredSkill {
+            skills: vec![crate::ai::provider::RawTranslatedSkill {
                 source_id: "sk-1".into(),
                 name: "Rust".into(),
                 category: "Linguagens".into(),
-                included: false,
             }],
-            languages: vec![TailoredLanguage {
+            languages: vec![crate::ai::provider::RawTranslatedLanguage {
                 source_id: "lang-1".into(),
                 name: "Inglês".into(),
                 proficiency: "Fluente".into(),
-                included: true,
             }],
             custom_sections: vec![],
-            language: Some("pt".into()),
             labels: Some(crate::domain::cv::CvLabels {
                 profile: "Perfil".into(),
                 experience: "Experiência".into(),
@@ -1057,6 +1053,7 @@ mod tests {
                 present: "Atual".into(),
                 core_skills: "Principais".into(),
             }),
+            ..Default::default()
         };
 
         let grounded = ground_translated_cv(&original, llm_output, "pt", None);
