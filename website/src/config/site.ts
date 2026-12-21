@@ -5,15 +5,30 @@ export const siteConfig = {
   siteUrl: (
     process.env.NEXT_PUBLIC_SITE_URL || "https://paperpuff.me"
   ).replace(/\/+$/, ""),
-  tagline: "Free, open-source CV builder & job tailor",
+  tagline: "Free Open-Source Resume Builder, CV Maker & Job Tailor",
   description:
-    "PaperPuff is a free, open-source, local-first desktop CV builder for macOS and Windows - design and export a clean general CV anytime, or tailor and craft it honestly for every job you apply to.",
+    "PaperPuff is a free, open-source, local-first desktop resume builder, CV maker, and honest CV & resume tailor for macOS and Windows. Create ATS-friendly PDFs offline or tailor your curriculum vitae to every job without invented qualifications.",
+  keywords: [
+    "resume builder",
+    "free resume builder",
+    "cv builder",
+    "cv maker",
+    "resume creator",
+    "cv tailor",
+    "resume tailor",
+    "curriculum vitae maker",
+    "open source resume builder",
+    "offline cv builder",
+    "local-first resume builder",
+    "ats friendly resume builder",
+    "job application tracker",
+  ],
   ogImage: {
     url: "/og-image.png",
     width: 1200,
     height: 630,
     type: "image/png",
-    alt: "PaperPuff - Build your CV once. Craft it for every job. Free, open-source desktop CV builder and honest job tailor for macOS and Windows.",
+    alt: "PaperPuff - Free, open-source desktop resume builder, CV maker, and honest CV & resume tailor for macOS and Windows.",
   },
   githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO || "vmiguellima/paperpuff",
   githubUrl:

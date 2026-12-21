@@ -374,7 +374,68 @@ export interface AppSettings {
   defaultLayoutId: string;
   pageSize: PageSize;
   providerConfigs: Record<string, ProviderConfig>;
+  autoCheckUpdates?: boolean;
+  skippedUpdateVersion?: string | null;
 }
+
+export interface AppVersionInfo {
+  currentVersion: string;
+  platform: string;
+  arch: string;
+  nativeUpdaterConfigured: boolean;
+}
+
+export type UpdateSource = "tauriUpdater" | "githubReleases";
+
+export type UpdateCheckStatus = "updateAvailable" | "upToDate" | "error";
+
+export interface UpdateAssetInfo {
+  fileName: string;
+  downloadUrl: string;
+  sizeBytes: number | null;
+}
+
+export interface UpdateCheckResult {
+  status: UpdateCheckStatus;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseName: string | null;
+  releaseNotes: string | null;
+  publishedAt: string | null;
+  releasePageUrl: string;
+  source: UpdateSource | null;
+  canAutoInstall: boolean;
+  matchedAsset: UpdateAssetInfo | null;
+  checkedAt: string;
+  message: string | null;
+}
+
+export type UpdateDownloadEvent =
+  | {
+      event: "started";
+      data: {
+        contentLength: number | null;
+      };
+    }
+  | {
+      event: "progress";
+      data: {
+        chunkLength: number;
+        downloadedBytes: number;
+        contentLength: number | null;
+      };
+    }
+  | {
+      event: "installing";
+    }
+  | {
+      event: "finished";
+      data: {
+        restartRequired: boolean;
+      };
+    };
+
+export type UpdateOpenTarget = "installer" | "releasePage";
 
 export interface OAuthProviderDescriptor {
   brandId: string;

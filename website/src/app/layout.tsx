@@ -7,8 +7,14 @@ const siteTitle = `${siteConfig.name} - ${siteConfig.tagline}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.siteUrl),
+  applicationName: siteConfig.name,
   title: siteTitle,
   description: siteConfig.description,
+  keywords: [...siteConfig.keywords],
+  category: "Productivity",
+  alternates: {
+    canonical: "/",
+  },
   icons: {
     icon: "/favicon.png",
   },

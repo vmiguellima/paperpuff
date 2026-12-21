@@ -1,5 +1,6 @@
 import paperpuffLogo from "../../assets/paperpuff-logo.png";
 import {
+  IconArrowUpCircle,
   IconBriefcase,
   IconFileText,
   IconPalette,
@@ -21,6 +22,10 @@ interface SidebarProps {
   templateCount: number;
   profileReady: boolean;
   securityStatus: SecurityStatus | null;
+  appVersion?: string | null;
+  updateAvailableVersion?: string | null;
+  restartReady?: boolean;
+  onOpenUpdate?: () => void;
   onNavigate: (route: AppRoute) => void;
 }
 
@@ -30,6 +35,10 @@ export function Sidebar({
   templateCount,
   profileReady,
   securityStatus,
+  appVersion,
+  updateAvailableVersion,
+  restartReady = false,
+  onOpenUpdate,
   onNavigate,
 }: SidebarProps) {
   return (
@@ -117,7 +126,11 @@ export function Sidebar({
             type="button"
             id="nav-settings"
             className="nav-item"
-            title="Settings"
+            title={
+              updateAvailableVersion
+                ? `Settings (v${updateAvailableVersion} available)`
+                : "Settings"
+            }
             aria-current={activeRoute === "settings" ? "page" : undefined}
             onClick={() => onNavigate("settings")}
           >
@@ -125,11 +138,39 @@ export function Sidebar({
               <IconSettings size={16} />
               <span className="nav-label">Settings</span>
             </span>
+            {updateAvailableVersion && (
+              <span
+                className="nav-update-dot"
+                title={`Paperpuff v${updateAvailableVersion} available`}
+                aria-hidden="true"
+              />
+            )}
           </button>
         </nav>
       </div>
 
       <div className="sidebar-footer">
+        {(restartReady || updateAvailableVersion) && onOpenUpdate && (
+          <button
+            type="button"
+            id="sidebar-update-pill"
+            className={`sidebar-update-pill ${restartReady ? "ready" : ""}`}
+            title={
+              restartReady
+                ? "Restart to apply update"
+                : `Paperpuff v${updateAvailableVersion} is available`
+            }
+            onClick={onOpenUpdate}
+          >
+            <IconArrowUpCircle size={14} />
+            <span className="security-label">
+              {restartReady
+                ? "Restart to update"
+                : `Update v${updateAvailableVersion}`}
+            </span>
+          </button>
+        )}
+
         <div
           className="security-pill"
           title={
@@ -149,6 +190,9 @@ export function Sidebar({
               ? "Encrypted on device"
               : "Stored locally on device"}
           </span>
+          {appVersion && (
+            <span className="sidebar-version security-label">v{appVersion}</span>
+          )}
         </div>
       </div>
     </aside>

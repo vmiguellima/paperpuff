@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 interface DemoSkill {
@@ -249,9 +250,9 @@ export function SkillCheckInSection() {
                     >
                       ↺ Try again
                     </button>
-                    <a className="checkin-dl-link" href="#download">
+                    <Link className="checkin-dl-link" href="/#download">
                       Try it in PaperPuff →
-                    </a>
+                    </Link>
                   </div>
                 </div>
               ) : (

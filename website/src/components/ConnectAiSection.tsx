@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 type DemoMode = "chatgpt" | "apikey";
@@ -28,10 +29,11 @@ export function ConnectAiSection() {
           <span className="section-pill">✦ AI when you want it - never forced</span>
           <h2>Build completely offline. Plug in AI to tailor faster.</h2>
           <p>
-            Build and export your General CV with zero AI or accounts. When
-            you&apos;re ready to tailor for a specific role, sign in with
-            ChatGPT in one click - or bring your own API key, local Ollama
-            model, or built-in offline matcher.
+            Build and export your general resume or CV with zero AI or accounts.
+            When you&apos;re ready to use PaperPuff as an AI CV &amp; resume
+            tailor for a specific role, sign in with ChatGPT in one click - or
+            bring your own API key, local Ollama model, or built-in offline
+            matcher.
           </p>
         </div>
 
@@ -92,10 +94,10 @@ export function ConnectAiSection() {
                   </div>
 
                   <div className="connect-demo-btn-row">
-                    <a className="connect-chatgpt-btn" href="#download">
+                    <Link className="connect-chatgpt-btn" href="/#download">
                       <ChatGptMark />
                       <span>Continue with ChatGPT</span>
-                    </a>
+                    </Link>
                     <span className="connect-demo-status">
                       <i aria-hidden="true" /> No API key needed
                     </span>

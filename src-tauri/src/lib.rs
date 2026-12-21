@@ -48,6 +48,16 @@ pub fn run() {
                 pdf_layouts,
             ));
 
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                let mut updater_builder = tauri_plugin_updater::Builder::new();
+                if let Some(pubkey) = services::updater_service::compile_time_updater_pubkey() {
+                    updater_builder = updater_builder.pubkey(pubkey);
+                }
+                app.handle().plugin(updater_builder.build())?;
+            }
+            app.manage(services::updater_service::UpdaterRuntimeState::default());
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -89,6 +99,11 @@ pub fn run() {
             commands::templates::save_custom_template,
             commands::templates::delete_custom_template,
             commands::templates::generate_cv_template,
+            commands::updater::get_app_version_info,
+            commands::updater::check_for_updates,
+            commands::updater::install_available_update,
+            commands::updater::restart_to_apply_update,
+            commands::updater::open_update_link,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Paperpuff");

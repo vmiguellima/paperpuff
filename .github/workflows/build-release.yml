@@ -33,12 +33,12 @@ jobs:
           - label: "macOS Apple Silicon"
             platform: macos-latest
             rust_target: aarch64-apple-darwin
-            args: "--target aarch64-apple-darwin --bundles dmg"
+            args: "--target aarch64-apple-darwin --bundles app,dmg"
             artifact_paths: "src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg"
           - label: "macOS Intel"
             platform: macos-latest
             rust_target: x86_64-apple-darwin
-            args: "--target x86_64-apple-darwin --bundles dmg"
+            args: "--target x86_64-apple-darwin --bundles app,dmg"
             artifact_paths: "src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg"
           - label: "Windows x64"
             platform: windows-latest
@@ -95,11 +95,42 @@ jobs:
             echo "draft=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Configure updater build options
+        id: updater_config
+        if: steps.release_mode.outputs.is_release == 'true'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY || vars.TAURI_SIGNING_PUBLIC_KEY }}
+        run: |
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            node -e '
+              const fs = require("fs");
+              const cfg = { bundle: { createUpdaterArtifacts: true } };
+              const pubkey = (process.env.TAURI_SIGNING_PUBLIC_KEY || "").trim();
+              if (pubkey) {
+                cfg.plugins = { updater: { pubkey } };
+              }
+              fs.writeFileSync("src-tauri/tauri.updater.override.json", JSON.stringify(cfg, null, 2));
+            '
+            echo "extra_args=--config src-tauri/tauri.updater.override.json" >> "$GITHUB_OUTPUT"
+            echo "include_updater_json=true" >> "$GITHUB_OUTPUT"
+            echo "Updater signing enabled: generating signed updater artifacts and latest.json."
+          else
+            echo "extra_args=" >> "$GITHUB_OUTPUT"
+            echo "include_updater_json=false" >> "$GITHUB_OUTPUT"
+            echo "TAURI_SIGNING_PRIVATE_KEY not configured: building standard installers (app uses GitHub Releases fallback)."
+          fi
+
       - name: Build & attach installers to GitHub Release
         if: steps.release_mode.outputs.is_release == 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Tauri updater minisign signing keys (enables 1-click signed in-app auto-updates)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY || vars.TAURI_SIGNING_PUBLIC_KEY }}
           # Optional Apple signing & notarization secrets (configure when ready to notarize macOS builds)
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -122,7 +153,9 @@ jobs:
             Once published, these installers are automatically linked on the Paperpuff website.
           releaseDraft: ${{ steps.release_mode.outputs.draft == 'true' }}
           prerelease: false
-          args: ${{ matrix.args }}
+          includeUpdaterJson: ${{ steps.updater_config.outputs.include_updater_json == 'true' }}
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }} ${{ steps.updater_config.outputs.extra_args }}
 
       - name: Build installers (workflow_dispatch build-only run)
         if: steps.release_mode.outputs.is_release != 'true'

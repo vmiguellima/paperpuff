@@ -9,6 +9,9 @@ const pageDescription =
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
+  alternates: {
+    canonical: "/privacy",
+  },
   openGraph: {
     title: pageTitle,
     description: pageDescription,

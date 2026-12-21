@@ -6,29 +6,56 @@ import { BuyMeACoffeeButton } from "@/components/BuyMeACoffeeButton";
 import { Navbar } from "@/components/Navbar";
 import { siteConfig } from "@/config/site";
 import { DEMO_STATUS_OPTIONS } from "@/lib/applicationsShowcaseData";
+import { buildSubpageJsonLd, serializeJsonLd } from "@/lib/structuredData";
+
+const applicationsTitle =
+  "Job Application Tracker & Tailored Resume / CV Snapshots | PaperPuff";
+const applicationsDescription =
+  "Keep every job application, tailored resume and CV snapshot, vacancy link, interview note, and status stage organized locally in PaperPuff - encrypted on your device with zero spreadsheets.";
 
 export const metadata: Metadata = {
-  title: "Track Job Applications & Tailored CV Snapshots | PaperPuff",
-  description:
-    "Keep every job application, tailored CV snapshot, vacancy link, interview note, and status stage organized locally in PaperPuff - encrypted on your device with zero spreadsheets.",
+  title: applicationsTitle,
+  description: applicationsDescription,
   alternates: {
     canonical: "/applications",
   },
   openGraph: {
-    title: "Track Job Applications & Tailored CV Snapshots | PaperPuff",
+    title: applicationsTitle,
     description:
-      "Search by role or company, filter by 6 clear stages, log interview notes, and reopen the exact CV version you sent for every application - all stored locally.",
+      "Search by role or company, filter by 6 clear stages, log interview notes, and reopen the exact tailored resume or CV version you sent for every application - all stored locally.",
     url: `${siteConfig.siteUrl}/applications`,
     siteName: siteConfig.name,
+    locale: "en_US",
     type: "website",
+    images: [siteConfig.ogImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: applicationsTitle,
+    description: applicationsDescription,
+    images: [
+      {
+        url: siteConfig.ogImage.url,
+        alt: siteConfig.ogImage.alt,
+      },
+    ],
   },
 };
+
+const APPLICATIONS_JSON_LD = serializeJsonLd(
+  buildSubpageJsonLd({
+    path: "/applications",
+    name: applicationsTitle,
+    description: applicationsDescription,
+    breadcrumbName: "Job Application Tracker",
+  })
+);
 
 const CAPABILITIES = [
   {
     icon: "▤",
-    title: "Frozen CV snapshot per role",
-    body: "Every application saves its own tailored CV document and chosen template layout. Reopen the exact PDF content you submitted weeks later - editing or deleting one role never touches your master Profile.",
+    title: "Frozen resume & CV snapshot per role",
+    body: "Every application saves its own tailored CV or resume document and chosen template layout. Reopen the exact PDF content you submitted weeks later - editing or deleting one role never touches your master Profile.",
   },
   {
     icon: "✓",
@@ -56,12 +83,12 @@ const WORKFLOW_STEPS = [
   {
     num: "2",
     title: "Review, style, and save the snapshot",
-    body: "Your new application opens in a split-pane workspace with your tailored CV beside a live A4 or Letter preview. Pick any built-in or custom template, tweak wording, export a vector PDF, and mark it Applied.",
+    body: "Your new application opens in a split-pane workspace with your tailored resume or CV beside a live A4 or Letter preview. Pick any built-in or custom template, tweak wording, export a vector PDF, and mark it Applied.",
   },
   {
     num: "3",
     title: "Track progress through every round",
-    body: "Move roles across stages inline from the Applications list or inside Job & Status. Log recruiter calls, check flagged vacancy gaps before interviews, and always know which CV version went where.",
+    body: "Move roles across stages inline from the Applications list or inside Job & Status. Log recruiter calls, check flagged vacancy gaps before interviews, and always know which resume or CV version went where.",
   },
 ];
 
@@ -69,7 +96,7 @@ const PRIVACY_GUARDS = [
   {
     icon: "⌂",
     title: "AES-256-GCM encrypted on your device",
-    body: "Your entire application history - roles, dates, recruiter notes, extracted job details, and CV snapshots - lives locally inside an encrypted SQLite database. Nothing is uploaded to a PaperPuff server.",
+    body: "Your entire application history - roles, dates, recruiter notes, extracted job details, and tailored CV snapshots - lives locally inside an encrypted SQLite database. Nothing is uploaded to a PaperPuff server.",
   },
   {
     icon: "⌑",
@@ -86,6 +113,10 @@ const PRIVACY_GUARDS = [
 export default function ApplicationsPage() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: APPLICATIONS_JSON_LD }}
+      />
       <Navbar isSubpage />
 
       <main id="main">
@@ -97,8 +128,8 @@ export default function ApplicationsPage() {
             </Link>
 
             <span className="eyebrow">
-              <i aria-hidden="true" /> Built-in Application Tracker · Saved CV
-              Snapshots · Encrypted Locally
+              <i aria-hidden="true" /> Built-in Job Application Tracker · Saved
+              Resume &amp; CV Snapshots · Encrypted Locally
             </span>
 
             <h1>
@@ -107,10 +138,10 @@ export default function ApplicationsPage() {
             </h1>
 
             <p className="templates-hero-lead">
-              Never wonder &ldquo;which CV version did I send them?&rdquo;
-              again. PaperPuff pairs every tracked role with its exact tailored
-              CV snapshot, original job posting, interview notes, and Fact Check
-              report - in one calm, local-first workspace.
+              Never wonder &ldquo;which resume or CV version did I send
+              them?&rdquo; again. PaperPuff pairs every tracked role with its
+              exact tailored CV snapshot, original job posting, interview notes,
+              and Fact Check report - in one calm, local-first workspace.
             </p>
 
             <div className="templates-hero-actions">
@@ -351,9 +382,10 @@ export default function ApplicationsPage() {
             applications.
           </p>
           <nav className="footer-links" aria-label="Footer navigation">
-            <Link href="/#download">Download</Link>
+            <Link href="/features">Features</Link>
             <Link href="/templates">Templates</Link>
             <Link href="/applications">Applications</Link>
+            <Link href="/#download">Download</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <a

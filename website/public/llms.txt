@@ -1,0 +1,59 @@
+# PaperPuff
+
+> PaperPuff is a free, open-source, local-first desktop resume builder, CV maker, and honest AI resume & CV tailor for macOS and Windows. It lets you store your career history in one encrypted local Profile, export an ATS-friendly general resume or curriculum vitae offline anytime, and tailor role-specific CVs to each job application without ever inventing qualifications.
+
+## Core Facts
+
+- **Category:** Free Desktop Resume Builder, CV Maker, Resume Creator, CV Tailor, Resume Tailor, and Job Application Tracker
+- **Price:** 100% free (no subscriptions, no paywalled PDF exports, no watermarks, no accounts)
+- **License:** MIT Open Source
+- **Platforms:** macOS (Apple Silicon M1-M4 and Intel, macOS 12+) and Windows (64-bit Windows 10 and Windows 11, `.exe` and `.msi`); Linux builds from source
+- **Architecture:** Local-first desktop app built with Tauri v2, React, TypeScript, and Rust
+- **Storage & Security:** AES-256-GCM encrypted local SQLite database; optional API keys and OAuth tokens stored strictly in macOS Keychain, Windows Credential Manager, or Linux Secret Service
+- **Website:** https://paperpuff.me
+- **Source Code:** https://github.com/vmiguellima/paperpuff
+- **Downloads:** https://github.com/vmiguellima/paperpuff/releases/latest
+
+## Two Workflows from One Master Profile
+
+1. **General Resume & CV Builder (100% Offline, No AI Required):**
+   - Prefill your master Profile in seconds by importing an existing PDF, Word (`.docx`), TXT, or Markdown resume/CV, or pasting text.
+   - Organize standard sections plus Custom CV Sections (Open Source, Projects, Publications, Certifications, Volunteering, Speaking, Awards, or custom titles).
+   - Toggle entries, reorder highlights, customize visual styles and paragraph alignment, and export crisp, text-selectable vector PDFs in A4 or US Letter.
+2. **Honest CV Tailor & Resume Tailor (Per-Job Adaptation):**
+   - Paste any public job posting URL or job description to adapt your resume or curriculum vitae to the target role.
+   - **Guided Skill Check-In:** Compares job requirements against your Profile and asks about skills you may have forgotten to list before tailoring.
+   - **Deterministic Rust Grounding:** Anchors every tailored role, employer, degree, date, skill, language, and custom entry to verified Profile IDs, automatically stripping unverified claims.
+   - **Fact Check Panel:** Shows matched strengths alongside honest vacancy gaps for interview preparation.
+
+## Templates & Export
+
+- **Built-in Layouts:** Classic Editorial (single-column, strict ATS-friendly structure) and Modern Executive (two-column sidebar layout with editorial typography).
+- **Visual & AI Template Studio:** Customize single-column or left/right sidebar structure, header styles, section headings, paragraph alignment, color palettes, bundled Liberation Sans and Liberation Serif fonts, spacing, and section order, or describe a style in plain English using AI or the offline synthesizer.
+- **Security-Hardened Templates:** Closed declarative JSON token schema with zero raw HTML/CSS/JS injection, automatic WCAG 2.1 AA contrast validation, and zero personal CV data sent to AI during template generation.
+- **1:1 Vector PDF Parity:** Native Rust `printpdf` engine matches the live preview with embedded fonts and multi-page continuity.
+
+## AI Options (Optional)
+
+- **Zero AI (Offline):** Full general resume and CV creation and PDF export with no internet or accounts.
+- **Sign in with ChatGPT:** 1-click OAuth 2.0 + PKCE browser sign-in using an eligible ChatGPT plan (no API key needed).
+- **Bring Your Own Key (BYOK) & Local Models:** OpenAI API, Anthropic Claude, Google Gemini, OpenRouter, Groq, Ollama, and LM Studio.
+- **Built-in Offline Matcher:** Zero-network keyword and skill tailoring directly on your device.
+
+## How PaperPuff Compares to Online Resume Builders
+
+- Unlike online resume builders and cloud CV makers that lock PDF downloads behind recurring subscriptions, add watermarks, or store your personal career history on remote servers, PaperPuff runs natively on your computer, encrypts your data locally, works offline, and is permanently free and MIT open source.
+
+## Key Pages & Documentation
+
+- [Home - Resume Builder, CV Maker & CV Tailor](https://paperpuff.me/)
+- [Features, Workflows, AI Options, Privacy & FAQ](https://paperpuff.me/features)
+- [Resume & CV Templates Studio](https://paperpuff.me/templates)
+- [Job Application Tracker & Tailored CV Snapshots](https://paperpuff.me/applications)
+- [Privacy Policy](https://paperpuff.me/privacy)
+- [Terms of Service](https://paperpuff.me/terms)
+- [GitHub Repository & Docs](https://github.com/vmiguellima/paperpuff)
+- [Getting Started Guide](https://github.com/vmiguellima/paperpuff/blob/main/docs/getting-started.md)
+- [Templates & AI Template Studio Docs](https://github.com/vmiguellima/paperpuff/blob/main/docs/templates.md)
+- [AI Providers & OAuth Docs](https://github.com/vmiguellima/paperpuff/blob/main/docs/ai-providers-and-oauth.md)
+- [Architecture & Security Docs](https://github.com/vmiguellima/paperpuff/blob/main/docs/architecture-and-security.md)

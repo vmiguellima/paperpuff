@@ -25,6 +25,9 @@ pub enum AppError {
     #[error("PDF export error: {0}")]
     Pdf(String),
 
+    #[error("Update error: {0}")]
+    Updater(String),
+
     #[error("Internal error: {0}")]
     Internal(String),
 }
@@ -46,6 +49,7 @@ impl AppError {
             AppError::Scraper(_) => "SCRAPER_ERROR",
             AppError::AiProvider(_) => "AI_PROVIDER_ERROR",
             AppError::Pdf(_) => "PDF_ERROR",
+            AppError::Updater(_) => "UPDATER_ERROR",
             AppError::Internal(_) => "INTERNAL_ERROR",
         }
     }

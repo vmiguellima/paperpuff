@@ -13,6 +13,9 @@ import { ProfileView } from "./features/profile/ProfileView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { TailorModal } from "./features/tailor/TailorModal";
 import { TemplatesView } from "./features/templates/TemplatesView";
+import { UpdateBanner } from "./features/updates/UpdateBanner";
+import { UpdateModal } from "./features/updates/UpdateModal";
+import { useAppUpdater } from "./features/updates/useAppUpdater";
 import { CV_LAYOUTS, DEFAULT_LAYOUT_ID } from "./layouts/registry";
 import { api, formatApiError } from "./services/api";
 import {
@@ -39,6 +42,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultLayoutId: DEFAULT_LAYOUT_ID,
   pageSize: "a4",
   providerConfigs: {},
+  autoCheckUpdates: true,
+  skippedUpdateVersion: null,
 };
 
 export function App() {
@@ -242,18 +247,30 @@ export function App() {
     }
   };
 
-  const handleSaveSettings = async (next: AppSettings) => {
-    setSavingSettings(true);
-    try {
-      const saved = await api.saveSettings(next);
-      setSettings(saved);
-      notify("Settings saved.");
-    } catch (err) {
-      notify(formatApiError(err), "error");
-    } finally {
-      setSavingSettings(false);
-    }
-  };
+  const handleSaveSettings = useCallback(
+    async (next: AppSettings, silent = false) => {
+      setSavingSettings(true);
+      try {
+        const saved = await api.saveSettings(next);
+        setSettings(saved);
+        if (!silent) {
+          notify("Settings saved.");
+        }
+      } catch (err) {
+        notify(formatApiError(err), "error");
+      } finally {
+        setSavingSettings(false);
+      }
+    },
+    [notify]
+  );
+
+  const updater = useAppUpdater({
+    bootstrapped: !loading && !loadError,
+    settings,
+    onPersistSettings: handleSaveSettings,
+    onNotify: notify,
+  });
 
   const handleSaveApiKey = async (providerId: string, apiKey: string) => {
     try {
@@ -397,10 +414,38 @@ export function App() {
         templateCount={CV_LAYOUTS.length + customTemplates.length}
         profileReady={profileReady}
         securityStatus={securityStatus}
+        appVersion={updater.versionInfo?.currentVersion ?? null}
+        updateAvailableVersion={
+          updater.updateAvailable && !updater.isVersionSkipped
+            ? updater.checkResult?.latestVersion ?? null
+            : null
+        }
+        restartReady={updater.restartReady}
+        onOpenUpdate={updater.openModal}
         onNavigate={handleNavigate}
       />
 
       <main id="main-workspace" className="main-content" tabIndex={-1}>
+        {updater.showBanner && (
+          <UpdateBanner
+            checkResult={updater.checkResult}
+            installing={updater.installing}
+            downloadProgress={updater.downloadProgress}
+            restartReady={updater.restartReady}
+            onInstall={() => {
+              void updater.installUpdate();
+            }}
+            onRestart={() => {
+              void updater.restartNow();
+            }}
+            onOpenDownload={() => {
+              void updater.openUpdateLink("installer");
+            }}
+            onOpenDetails={updater.openModal}
+            onDismiss={updater.dismissBanner}
+          />
+        )}
+
         {loading ? (
           <div className="page-scroll">
             <div className="row-inline text-muted">
@@ -518,7 +563,8 @@ export function App() {
             oauthStatuses={oauthStatuses}
             securityStatus={securityStatus}
             saving={savingSettings}
-            onSaveSettings={handleSaveSettings}
+            updater={updater}
+            onSaveSettings={(next) => handleSaveSettings(next)}
             onSaveApiKey={handleSaveApiKey}
             onDeleteApiKey={handleDeleteApiKey}
             onOAuthSignIn={handleOAuthSignIn}
@@ -567,6 +613,31 @@ export function App() {
         onApplyProfile={async (merged, toastMessage) => {
           await handleSaveProfile(merged, toastMessage);
           setRoute("profile");
+        }}
+      />
+
+      <UpdateModal
+        open={updater.modalOpen}
+        checkResult={updater.checkResult}
+        installing={updater.installing}
+        downloadProgress={updater.downloadProgress}
+        installError={updater.installError}
+        restartReady={updater.restartReady}
+        onClose={updater.closeModal}
+        onInstall={() => {
+          void updater.installUpdate();
+        }}
+        onRestart={() => {
+          void updater.restartNow();
+        }}
+        onOpenInstaller={() => {
+          void updater.openUpdateLink("installer");
+        }}
+        onOpenReleasePage={() => {
+          void updater.openUpdateLink("releasePage");
+        }}
+        onSkipVersion={() => {
+          void updater.skipCurrentVersion();
         }}
       />
 

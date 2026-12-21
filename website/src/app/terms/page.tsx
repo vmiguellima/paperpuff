@@ -10,6 +10,9 @@ const pageDescription =
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
+  alternates: {
+    canonical: "/terms",
+  },
   openGraph: {
     title: pageTitle,
     description: pageDescription,

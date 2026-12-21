@@ -7,6 +7,7 @@ dist/
 dist-ssr/
 src-tauri/target/
 src-tauri/gen/schemas/
+src-tauri/tauri.updater.override.json
 website/.next/
 website/out/
 website/next-env.d.ts

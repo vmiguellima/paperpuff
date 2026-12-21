@@ -20,9 +20,9 @@ const PRODUCT_SCREENS: ProductScreen[] = [
     id: "workspace",
     tabLabel: "CV Editor & Live Preview",
     badge: "General & tailored CVs",
-    title: "Build and edit every line beside a live A4 or Letter sheet.",
+    title: "Edit every line beside a live A4 or Letter sheet.",
     description:
-      "Curate a General CV directly from your Profile or refine a tailored version - toggle entries and custom sections, reorder highlights, and export a crisp, text-selectable vector PDF.",
+      "Toggle entries, reorder highlights, and export a text-selectable vector PDF in one click.",
     imageSrc: "/images/showcase-workspace.png",
     imageAlt:
       "PaperPuff desktop app showing the split-pane CV editor on the left and the Classic Editorial live A4 CV preview on the right",
@@ -31,22 +31,22 @@ const PRODUCT_SCREENS: ProductScreen[] = [
     id: "layouts",
     tabLabel: "Layouts & Templates",
     badge: "Built-in & AI styles",
-    title: "Switch layouts, customize tokens, or style with AI.",
+    title: "Switch layouts, tweak tokens, or style with AI.",
     description:
-      "Start with Classic Editorial or two-column Modern Executive, adjust colors, fonts, paragraph alignment, and spacing visually, or prompt AI to generate a print-safe template with exact PDF parity.",
+      "Use Classic Editorial, Modern Executive, or custom templates with exact 1:1 PDF parity.",
     imageSrc: "/images/showcase-layouts.png",
     imageAlt:
       "PaperPuff desktop app CV Templates view showing built-in Classic Editorial and Modern Executive layouts, AI-styled custom templates, and a live two-column A4 CV preview",
     ctaHref: "/templates",
-    ctaLabel: "Explore CV Templates & Studio →",
+    ctaLabel: "Explore Templates & Studio →",
   },
   {
     id: "import",
     tabLabel: "Prefill from CV",
     badge: "10-second setup",
-    title: "Drop your existing PDF or Word CV - skip retyping.",
+    title: "Drop an existing PDF or Word CV to start fast.",
     description:
-      "Upload a PDF, DOCX, TXT, or Markdown file, or paste your resume text to prefill work history, skills, and custom sections. Review every field before saving.",
+      "Import PDF, DOCX, or text to prefill work history, skills, and custom sections in seconds.",
     imageSrc: "/images/showcase-import.png",
     imageAlt:
       "PaperPuff prefill profile modal with drag-and-drop PDF and DOCX upload zone",
@@ -57,10 +57,12 @@ const PRODUCT_SCREENS: ProductScreen[] = [
     badge: "Zero CV fiction",
     title: "Verified facts on your CV. Honest gaps on the side.",
     description:
-      "When tailoring for a job, every item stays anchored to your real Profile. Missing job requirements are flagged separately for interview prep - never invented.",
+      "Every tailored item stays anchored to your Profile, while missing requirements are flagged separately.",
     imageSrc: "/images/showcase-factcheck.png",
     imageAlt:
       "PaperPuff Fact Check panel showing verified profile sources, matched strengths, and flagged vacancy gaps beside the live CV preview",
+    ctaHref: "/features#skill-check-in",
+    ctaLabel: "See how honest tailoring works →",
   },
   {
     id: "tracker",
@@ -68,12 +70,12 @@ const PRODUCT_SCREENS: ProductScreen[] = [
     badge: "Stay organized",
     title: "Every role, tailored CV, date, and status in one list.",
     description:
-      "Search by company or role, filter by stage, update status inline, and reopen the exact CV version you submitted anytime.",
+      "Filter by stage, log interview notes, and reopen the exact CV version you sent anytime.",
     imageSrc: "/images/showcase-tracker.png",
     imageAlt:
       "PaperPuff Applications view listing tracked roles, companies, dates, and status dropdowns",
     ctaHref: "/applications",
-    ctaLabel: "Explore Track Applications →",
+    ctaLabel: "Explore Application Tracker →",
   },
 ];
 
@@ -87,11 +89,10 @@ export function ProductShowcase() {
       <div className="wrap">
         <div className="section-heading">
           <span className="section-pill">Inside the desktop app</span>
-          <h2>One calm workspace for building &amp; tailoring your CV.</h2>
+          <h2>One calm workspace for your resume &amp; CV.</h2>
           <p>
-            Real screenshots of PaperPuff in action - no noisy dashboards, no
-            paywalled PDF exports, just clean tools that get you to a better CV
-            faster.
+            Real desktop screenshots - build, style, fact-check, and track
+            without clutter.
           </p>
         </div>
 

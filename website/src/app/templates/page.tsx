@@ -6,24 +6,51 @@ import { MiniCvPreview } from "@/components/MiniCvPreview";
 import { Navbar } from "@/components/Navbar";
 import { TemplatesStudioShowcase } from "@/components/TemplatesStudioShowcase";
 import { siteConfig } from "@/config/site";
+import { buildSubpageJsonLd, serializeJsonLd } from "@/lib/structuredData";
 import { SHOWCASE_PRESETS } from "@/lib/templateShowcaseData";
 
+const templatesTitle =
+  "Free ATS-Friendly Resume & CV Templates Studio | PaperPuff";
+const templatesDescription =
+  "Explore PaperPuff's built-in Classic Editorial and Modern Executive resume and CV templates, visual Style Studio, and injection-free AI template generator with 1:1 native vector PDF export.";
+
 export const metadata: Metadata = {
-  title: "CV Templates & AI Template Studio | PaperPuff",
-  description:
-    "Explore PaperPuff's built-in Classic Editorial and Modern Executive CV templates, interactive visual Style Studio, and injection-free AI template generator with 1:1 native vector PDF export.",
+  title: templatesTitle,
+  description: templatesDescription,
   alternates: {
     canonical: "/templates",
   },
   openGraph: {
-    title: "CV Templates & AI Template Studio | PaperPuff",
+    title: templatesTitle,
     description:
-      "Pick Classic Editorial or Modern Executive, customize every design token visually, or describe a style for AI - with WCAG contrast checks and exact PDF parity.",
+      "Pick Classic Editorial or Modern Executive resume and CV templates, customize every design token visually, or describe a style for AI - with WCAG contrast checks and exact PDF parity.",
     url: `${siteConfig.siteUrl}/templates`,
     siteName: siteConfig.name,
+    locale: "en_US",
     type: "website",
+    images: [siteConfig.ogImage],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: templatesTitle,
+    description: templatesDescription,
+    images: [
+      {
+        url: siteConfig.ogImage.url,
+        alt: siteConfig.ogImage.alt,
+      },
+    ],
   },
 };
+
+const TEMPLATES_JSON_LD = serializeJsonLd(
+  buildSubpageJsonLd({
+    path: "/templates",
+    name: templatesTitle,
+    description: templatesDescription,
+    breadcrumbName: "Resume & CV Templates",
+  })
+);
 
 const CAPABILITIES = [
   {
@@ -72,6 +99,10 @@ export default function TemplatesPage() {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: TEMPLATES_JSON_LD }}
+      />
       <Navbar isSubpage />
 
       <main id="main">
@@ -83,20 +114,21 @@ export default function TemplatesPage() {
             </Link>
 
             <span className="eyebrow">
-              <i aria-hidden="true" /> Built-in layouts · Custom Style Studio · AI Generator
+              <i aria-hidden="true" /> ATS-Friendly Resume &amp; CV Layouts ·
+              Visual Style Studio · AI Generator
             </span>
 
             <h1>
-              CV templates that look{" "}
+              Resume &amp; CV templates that look{" "}
               <span className="highlight">deliberately yours.</span>
             </h1>
 
             <p className="templates-hero-lead">
-              Start with ATS-clean <strong>Classic Editorial</strong> or the new
-              two-column <strong>Modern Executive</strong>, customize every
-              layout token visually, or describe a style in plain English and
-              let AI design a print-safe template - with exact vector PDF parity
-              and zero code injection.
+              Start with ATS-clean <strong>Classic Editorial</strong> or the
+              two-column <strong>Modern Executive</strong> layout, customize
+              every design token visually, or describe a style in plain English
+              and let AI create a print-safe resume template - with exact vector
+              PDF parity and zero code injection.
             </p>
 
             <div className="templates-hero-actions">
@@ -273,9 +305,10 @@ export default function TemplatesPage() {
             applications.
           </p>
           <nav className="footer-links" aria-label="Footer navigation">
-            <Link href="/#download">Download</Link>
+            <Link href="/features">Features</Link>
             <Link href="/templates">Templates</Link>
             <Link href="/applications">Applications</Link>
+            <Link href="/#download">Download</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <a

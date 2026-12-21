@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import {
+  IconArrowUpCircle,
+  IconCheckCircle,
+  IconDownload,
   IconExternalLink,
   IconKey,
   IconLogOut,
@@ -24,6 +27,10 @@ import {
   type ProviderMetadata,
   type SecurityStatus,
 } from "../../types/domain";
+import {
+  formatCheckedTime,
+  type AppUpdaterController,
+} from "../updates/useAppUpdater";
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -33,6 +40,7 @@ interface SettingsViewProps {
   oauthStatuses: OAuthAccountStatus[];
   securityStatus: SecurityStatus | null;
   saving: boolean;
+  updater?: AppUpdaterController;
   onSaveSettings: (settings: AppSettings) => Promise<void>;
   onSaveApiKey: (providerId: string, apiKey: string) => Promise<void>;
   onDeleteApiKey: (providerId: string) => Promise<void>;
@@ -62,6 +70,7 @@ export function SettingsView({
   oauthStatuses,
   securityStatus,
   saving,
+  updater,
   onSaveSettings,
   onSaveApiKey,
   onDeleteApiKey,
@@ -782,6 +791,224 @@ export function SettingsView({
                 />
               </div>
             </div>
+          </section>
+
+          {/* App Updates */}
+          <section className="surface-card section-stack" aria-labelledby="app-updates-heading">
+            <div className="row-between" style={{ alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <div className="row-inline" style={{ flexWrap: "wrap" }}>
+                  <IconArrowUpCircle size={16} />
+                  <h2 id="app-updates-heading">App Updates</h2>
+                  {updater?.versionInfo?.currentVersion && (
+                    <span className="auth-method-pill">
+                      v{updater.versionInfo.currentVersion}
+                    </span>
+                  )}
+                  {updater?.versionInfo && (
+                    <span
+                      className={`auth-method-pill ${
+                        updater.versionInfo.nativeUpdaterConfigured ? "connected" : ""
+                      }`}
+                    >
+                      {updater.versionInfo.nativeUpdaterConfigured && (
+                        <span className="auth-status-dot" />
+                      )}
+                      {updater.versionInfo.nativeUpdaterConfigured
+                        ? "Signed auto-updates"
+                        : "GitHub Releases"}
+                    </span>
+                  )}
+                </div>
+                <p className="text-muted" style={{ marginTop: 4 }}>
+                  Stay current with the latest Paperpuff improvements and bug fixes.
+                </p>
+              </div>
+
+              {updater && (
+                <button
+                  type="button"
+                  id="settings-check-updates-btn"
+                  className="btn btn-sm"
+                  disabled={updater.checking || updater.installing}
+                  onClick={() => {
+                    void updater.checkForUpdates({ manual: true });
+                  }}
+                >
+                  <IconRefresh size={13} />
+                  {updater.checking ? "Checking…" : "Check for updates"}
+                </button>
+              )}
+            </div>
+
+            {updater?.restartReady && (
+              <div className="notice notice-success" role="status">
+                <div className="row-between" style={{ gap: 10, flexWrap: "wrap" }}>
+                  <div className="row-inline">
+                    <IconCheckCircle size={15} />
+                    <strong>
+                      Paperpuff{" "}
+                      {updater.checkResult?.latestVersion
+                        ? `v${updater.checkResult.latestVersion}`
+                        : "update"}{" "}
+                      installed and ready.
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      void updater.restartNow();
+                    }}
+                  >
+                    <IconRefresh size={13} />
+                    Restart now
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {updater && !updater.restartReady && updater.updateAvailable && updater.checkResult && (
+              <div className="notice update-settings-notice" role="status">
+                <div className="row-between" style={{ gap: 10, flexWrap: "wrap" }}>
+                  <div>
+                    <strong>
+                      Paperpuff v{updater.checkResult.latestVersion} is available
+                    </strong>
+                    <div className="field-hint">
+                      {updater.checkResult.canAutoInstall
+                        ? "Signed in-app update ready to download and install."
+                        : updater.checkResult.matchedAsset
+                          ? `Official installer ready (${updater.checkResult.matchedAsset.fileName}).`
+                          : "Available on GitHub Releases."}
+                    </div>
+                  </div>
+                  <div className="row-inline">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={updater.openModal}
+                    >
+                      What&apos;s new
+                    </button>
+                    {updater.checkResult.canAutoInstall ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={updater.installing}
+                        onClick={() => {
+                          void updater.installUpdate();
+                        }}
+                      >
+                        <IconDownload size={13} />
+                        {updater.installing ? "Updating…" : "Install & update"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          void updater.openUpdateLink("installer");
+                        }}
+                      >
+                        <IconExternalLink size={13} />
+                        Download update
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {updater &&
+              !updater.restartReady &&
+              updater.checkResult?.status === "upToDate" && (
+                <div className="notice notice-success" role="status">
+                  <div className="row-between" style={{ gap: 10, flexWrap: "wrap" }}>
+                    <div className="row-inline">
+                      <IconCheckCircle size={15} />
+                      <span>
+                        You are running the latest version (v{updater.checkResult.currentVersion}).
+                        {formatCheckedTime(updater.checkResult.checkedAt) && (
+                          <> Last checked at {formatCheckedTime(updater.checkResult.checkedAt)}.</>
+                        )}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        void updater.openUpdateLink("releasePage");
+                      }}
+                    >
+                      <IconExternalLink size={13} />
+                      Release notes
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            {updater && updater.checkResult?.status === "error" && (
+              <div className="notice notice-warning" role="status">
+                <span>
+                  {updater.checkResult.message ??
+                    "Could not check for updates right now."}
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      void updater.openUpdateLink("releasePage");
+                    }}
+                  >
+                    <IconExternalLink size={13} />
+                    Open GitHub Releases
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="field">
+              <label className="checkbox-row" htmlFor="settings-auto-check-updates">
+                <input
+                  id="settings-auto-check-updates"
+                  type="checkbox"
+                  checked={draft.autoCheckUpdates !== false}
+                  onChange={(e) => {
+                    setDraft((prev) => ({
+                      ...prev,
+                      autoCheckUpdates: e.target.checked,
+                    }));
+                    setDirty(true);
+                  }}
+                />
+                <span>Automatically check for updates on startup</span>
+              </label>
+              <span className="field-hint">
+                {updater?.versionInfo?.nativeUpdaterConfigured
+                  ? "Checks GitHub Releases for signed in-app updates when Paperpuff launches. Turn off for strictly zero-network startup."
+                  : "Checks the public GitHub Releases API once when Paperpuff launches. Turn off for strictly zero-network startup."}
+              </span>
+            </div>
+
+            {settings.skippedUpdateVersion && updater && (
+              <div className="row-between" style={{ gap: 10, flexWrap: "wrap" }}>
+                <span className="field-hint">
+                  Startup notifications are paused for skipped version{" "}
+                  <strong>v{settings.skippedUpdateVersion}</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    void updater.clearSkippedVersion();
+                  }}
+                >
+                  Clear skipped version
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Local Storage & Security Status */}

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Showcase website for PaperPuff - a free, open-source desktop CV builder with honest per-job tailoring.",
+  "description": "Showcase website for PaperPuff - a free, open-source desktop resume builder, CV maker, and honest CV & resume tailor.",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

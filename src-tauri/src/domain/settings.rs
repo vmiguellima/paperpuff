@@ -25,6 +25,10 @@ pub struct ProviderConfig {
     pub auth_method: ProviderAuthMethod,
 }
 
+fn default_auto_check_updates() -> bool {
+    true
+}
+
 /// Persistent non-secret application settings.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +37,10 @@ pub struct AppSettings {
     pub default_layout_id: String,
     pub page_size: PageSize,
     pub provider_configs: HashMap<String, ProviderConfig>,
+    #[serde(default = "default_auto_check_updates")]
+    pub auto_check_updates: bool,
+    #[serde(default)]
+    pub skipped_update_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -92,6 +100,8 @@ impl Default for AppSettings {
             default_layout_id: DEFAULT_LAYOUT_ID.to_string(),
             page_size: PageSize::A4,
             provider_configs,
+            auto_check_updates: true,
+            skipped_update_version: None,
         }
     }
 }
@@ -207,5 +217,18 @@ mod tests {
             serde_json::from_str::<ProviderAuthMethod>("\"oAuth\"").unwrap(),
             ProviderAuthMethod::OAuth
         );
+    }
+
+    #[test]
+    fn legacy_settings_json_defaults_auto_check_updates_to_true() {
+        let legacy_json = r#"{
+            "activeProviderId": "openai",
+            "defaultLayoutId": "classic-editorial",
+            "pageSize": "a4",
+            "providerConfigs": {}
+        }"#;
+        let parsed: AppSettings = serde_json::from_str(legacy_json).unwrap();
+        assert!(parsed.auto_check_updates);
+        assert!(parsed.skipped_update_version.is_none());
     }
 }
