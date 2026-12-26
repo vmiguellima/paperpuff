@@ -3,10 +3,11 @@ import type { ContactInfo, TailoredLanguage, TailoredSkill } from "../types/doma
 export function formatDateRange(
   start: string,
   end: string | null,
-  current: boolean
+  current: boolean,
+  presentLabel = "Present"
 ): string {
   const s = start.trim();
-  const e = current ? "Present" : (end ?? "").trim();
+  const e = current ? (presentLabel.trim() || "Present") : (end ?? "").trim();
   if (!s && !e) return "";
   if (s && !e) return s;
   if (!s && e) return e;
@@ -27,12 +28,14 @@ export function getContactItems(contact: ContactInfo): string[] {
 }
 
 export function groupSkillsByCategory(
-  skills: TailoredSkill[]
+  skills: TailoredSkill[],
+  defaultCategory = "Core"
 ): Array<[string, string[]]> {
+  const fallback = defaultCategory.trim() || "Core";
   const map = new Map<string, string[]>();
   for (const skill of skills) {
     if (!skill.included) continue;
-    const category = skill.category.trim() || "Core";
+    const category = skill.category.trim() || fallback;
     const list = map.get(category) ?? [];
     list.push(skill.name);
     map.set(category, list);

@@ -435,9 +435,11 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
         canvas.draw_rule(canvas.cursor_y, 1.0, (0.09, 0.09, 0.11));
         canvas.cursor_y -= 3.2;
 
+        let labels = cv.resolved_labels();
+
         // Professional Summary
         if !cv.summary.trim().is_empty() {
-            canvas.draw_section_heading("Profile");
+            canvas.draw_section_heading(&labels.profile);
             canvas.draw_wrapped_paragraph(
                 cv.summary.trim(),
                 TextStyle {
@@ -453,15 +455,19 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
         // Experience
         let active_experiences: Vec<_> = cv.experiences.iter().filter(|e| e.included).collect();
         if !active_experiences.is_empty() {
-            canvas.draw_section_heading("Experience");
+            canvas.draw_section_heading(&labels.experience);
             for (idx, exp) in active_experiences.iter().enumerate() {
                 if idx > 0 {
                     canvas.cursor_y -= 2.8;
                 }
                 canvas.ensure_space(16.0);
 
-                let date_range =
-                    format_date_range(&exp.start_date, exp.end_date.as_deref(), exp.current);
+                let date_range = format_date_range(
+                    &exp.start_date,
+                    exp.end_date.as_deref(),
+                    exp.current,
+                    &labels.present,
+                );
                 canvas.draw_left_right_row(
                     &exp.role,
                     TextStyle {
@@ -516,8 +522,12 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
                 }
                 canvas.ensure_space(14.0);
 
-                let date_range =
-                    format_date_range(&item.start_date, item.end_date.as_deref(), item.current);
+                let date_range = format_date_range(
+                    &item.start_date,
+                    item.end_date.as_deref(),
+                    item.current,
+                    &labels.present,
+                );
                 canvas.draw_left_right_row(
                     &item.title,
                     TextStyle {
@@ -567,7 +577,7 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
         // Education
         let active_education: Vec<_> = cv.education.iter().filter(|e| e.included).collect();
         if !active_education.is_empty() {
-            canvas.draw_section_heading("Education");
+            canvas.draw_section_heading(&labels.education);
             for (idx, edu) in active_education.iter().enumerate() {
                 if idx > 0 {
                     canvas.cursor_y -= 2.4;
@@ -579,7 +589,12 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
                 } else {
                     format!("{}, {}", edu.degree, edu.field_of_study)
                 };
-                let date_range = format_date_range(&edu.start_date, edu.end_date.as_deref(), false);
+                let date_range = format_date_range(
+                    &edu.start_date,
+                    edu.end_date.as_deref(),
+                    false,
+                    &labels.present,
+                );
 
                 canvas.draw_left_right_row(
                     &degree_line,
@@ -626,11 +641,11 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
         // Skills (grouped by category in insertion order with bold category labels matching preview)
         let active_skills: Vec<_> = cv.skills.iter().filter(|s| s.included).collect();
         if !active_skills.is_empty() {
-            canvas.draw_section_heading("Skills");
+            canvas.draw_section_heading(&labels.skills);
             let mut grouped: Vec<(String, Vec<String>)> = Vec::new();
             for skill in active_skills {
                 let cat = if skill.category.trim().is_empty() {
-                    "Core".to_string()
+                    labels.core_skills.clone()
                 } else {
                     skill.category.trim().to_string()
                 };
@@ -657,7 +672,7 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
         // Languages
         let active_languages: Vec<_> = cv.languages.iter().filter(|l| l.included).collect();
         if !active_languages.is_empty() {
-            canvas.draw_section_heading("Languages");
+            canvas.draw_section_heading(&labels.languages);
             let formatted: Vec<String> = active_languages
                 .iter()
                 .map(|l| {
@@ -683,10 +698,15 @@ impl PdfLayoutRenderer for ClassicEditorialPdfRenderer {
     }
 }
 
-fn format_date_range(start: &str, end: Option<&str>, current: bool) -> String {
+fn format_date_range(start: &str, end: Option<&str>, current: bool, present_label: &str) -> String {
     let s = start.trim();
     let e = if current {
-        "Present"
+        let trimmed = present_label.trim();
+        if trimmed.is_empty() {
+            "Present"
+        } else {
+            trimmed
+        }
     } else {
         end.map(str::trim).unwrap_or("")
     };
@@ -800,6 +820,8 @@ mod tests {
                 }],
                 included: true,
             }],
+            language: None,
+            labels: None,
         };
 
         let renderer = ClassicEditorialPdfRenderer::new();

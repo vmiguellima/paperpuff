@@ -1,14 +1,7 @@
+import { resolveCvLabels } from "../../features/cv/cvLanguages";
+import { formatDateRange } from "../cvFormatters";
 import type { CvLayoutProps } from "../types";
 import "./classic-editorial.css";
-
-function formatDateRange(start: string, end: string | null, current: boolean): string {
-  const s = start.trim();
-  const e = current ? "Present" : (end ?? "").trim();
-  if (!s && !e) return "";
-  if (s && !e) return s;
-  if (!s && e) return e;
-  return `${s} – ${e}`;
-}
 
 export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
   const {
@@ -21,6 +14,7 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
     languages,
     customSections = [],
   } = document;
+  const labels = resolveCvLabels(document.labels);
 
   const contactItems = [
     contact.location,
@@ -45,7 +39,7 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
   // Group skills cleanly by category while preserving user order.
   const skillsByCategory = new Map<string, string[]>();
   for (const skill of visibleSkills) {
-    const category = skill.category.trim() || "Core";
+    const category = skill.category.trim() || labels.coreSkills;
     const list = skillsByCategory.get(category) ?? [];
     list.push(skill.name);
     skillsByCategory.set(category, list);
@@ -75,17 +69,22 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
       </header>
 
       {summary.trim() && (
-        <section className="ce-section" aria-label="Profile Summary">
-          <h2 className="ce-section-title">Profile</h2>
+        <section className="ce-section" aria-label={labels.profile}>
+          <h2 className="ce-section-title">{labels.profile}</h2>
           <p className="ce-summary">{summary.trim()}</p>
         </section>
       )}
 
       {visibleExperiences.length > 0 && (
-        <section className="ce-section" aria-label="Experience">
-          <h2 className="ce-section-title">Experience</h2>
+        <section className="ce-section" aria-label={labels.experience}>
+          <h2 className="ce-section-title">{labels.experience}</h2>
           {visibleExperiences.map((exp) => {
-            const dates = formatDateRange(exp.startDate, exp.endDate, exp.current);
+            const dates = formatDateRange(
+              exp.startDate,
+              exp.endDate,
+              exp.current,
+              labels.present
+            );
             const orgParts = [exp.company, exp.location].map((s) => s.trim()).filter(Boolean);
             return (
               <div key={exp.sourceId} className="ce-entry">
@@ -119,7 +118,12 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
         >
           <h2 className="ce-section-title">{section.title.trim()}</h2>
           {section.items.map((item) => {
-            const dates = formatDateRange(item.startDate, item.endDate, item.current);
+            const dates = formatDateRange(
+              item.startDate,
+              item.endDate,
+              item.current,
+              labels.present
+            );
             const metaParts = [item.subtitle, item.location, item.url]
               .map((s) => s.trim())
               .filter(Boolean);
@@ -147,10 +151,15 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
       ))}
 
       {visibleEducation.length > 0 && (
-        <section className="ce-section" aria-label="Education">
-          <h2 className="ce-section-title">Education</h2>
+        <section className="ce-section" aria-label={labels.education}>
+          <h2 className="ce-section-title">{labels.education}</h2>
           {visibleEducation.map((edu) => {
-            const dates = formatDateRange(edu.startDate, edu.endDate, false);
+            const dates = formatDateRange(
+              edu.startDate,
+              edu.endDate,
+              false,
+              labels.present
+            );
             const title = edu.fieldOfStudy.trim()
               ? `${edu.degree}, ${edu.fieldOfStudy}`
               : edu.degree;
@@ -182,8 +191,8 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
       )}
 
       {skillsByCategory.size > 0 && (
-        <section className="ce-section" aria-label="Skills">
-          <h2 className="ce-section-title">Skills</h2>
+        <section className="ce-section" aria-label={labels.skills}>
+          <h2 className="ce-section-title">{labels.skills}</h2>
           <div className="ce-skills-list">
             {Array.from(skillsByCategory.entries()).map(([category, items]) => (
               <div key={category} className="ce-skill-row">
@@ -196,8 +205,8 @@ export function ClassicEditorialLayout({ document, pageSize }: CvLayoutProps) {
       )}
 
       {visibleLanguages.length > 0 && (
-        <section className="ce-section" aria-label="Languages">
-          <h2 className="ce-section-title">Languages</h2>
+        <section className="ce-section" aria-label={labels.languages}>
+          <h2 className="ce-section-title">{labels.languages}</h2>
           <p className="ce-languages">
             {visibleLanguages
               .map((l) => (l.proficiency.trim() ? `${l.name} (${l.proficiency})` : l.name))

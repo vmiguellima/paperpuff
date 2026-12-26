@@ -49,6 +49,17 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
 
         CREATE INDEX IF NOT EXISTS idx_custom_templates_updated_at
             ON custom_templates (updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS general_cvs (
+            id TEXT PRIMARY KEY,
+            language_code TEXT NOT NULL,
+            is_primary INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            payload TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_general_cvs_updated_at
+            ON general_cvs (is_primary DESC, updated_at DESC);
         "#,
     )
     .map_err(|e| AppError::Storage(format!("Database migration failed: {e}")))?;

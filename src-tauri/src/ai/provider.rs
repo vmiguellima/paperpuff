@@ -499,6 +499,168 @@ pub struct TemplateGenerationInput {
     pub base_style: Option<CvTemplateStyle>,
 }
 
+/// Live progress update emitted during AI CV translation so the UI can show real-time status.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationProgressEvent {
+    pub stage: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub percent: u8,
+    #[serde(default)]
+    pub completed_sections: Vec<String>,
+}
+
+pub type TranslationProgressCallback =
+    std::sync::Arc<dyn Fn(TranslationProgressEvent) + Send + Sync>;
+
+/// Input to grounded AI CV translation.
+#[derive(Clone)]
+pub struct CvTranslationInput {
+    pub document: crate::domain::cv::CvDocument,
+    pub target_language: String,
+    pub target_language_code: Option<String>,
+    pub suggested_labels: Option<crate::domain::cv::CvLabels>,
+    pub on_progress: Option<TranslationProgressCallback>,
+}
+
+impl fmt::Debug for CvTranslationInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CvTranslationInput")
+            .field("target_language", &self.target_language)
+            .field("target_language_code", &self.target_language_code)
+            .field("has_progress_callback", &self.on_progress.is_some())
+            .finish()
+    }
+}
+
+impl CvTranslationInput {
+    pub fn emit_progress(&self, event: TranslationProgressEvent) {
+        if let Some(cb) = &self.on_progress {
+            cb(event);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedContact {
+    #[serde(default)]
+    pub headline: String,
+    #[serde(default)]
+    pub location: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedExperience {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedEducation {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub degree: String,
+    #[serde(default)]
+    pub field_of_study: String,
+    #[serde(default)]
+    pub institution: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub honors: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedSkill {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedLanguage {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub proficiency: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedCustomSectionItem {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedCustomSection {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub items: Vec<RawTranslatedCustomSectionItem>,
+}
+
+/// Compact, tolerant translation payload returned by an AI provider before strict factual anchoring.
+/// Accepts both the slim translatable-only format and full `CvDocument` JSON responses.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawTranslatedCv {
+    #[serde(default)]
+    pub labels: Option<crate::domain::cv::CvLabels>,
+    #[serde(default)]
+    pub target_role: String,
+    #[serde(default)]
+    pub contact_location: String,
+    #[serde(default)]
+    pub contact_headline: String,
+    #[serde(default)]
+    pub contact: Option<RawTranslatedContact>,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub experiences: Vec<RawTranslatedExperience>,
+    #[serde(default)]
+    pub education: Vec<RawTranslatedEducation>,
+    #[serde(default)]
+    pub skills: Vec<RawTranslatedSkill>,
+    #[serde(default)]
+    pub languages: Vec<RawTranslatedLanguage>,
+    #[serde(default)]
+    pub custom_sections: Vec<RawTranslatedCustomSection>,
+}
+
 /// Raw declarative template style returned by an AI provider before strict domain validation & WCAG checks.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -545,4 +707,10 @@ pub trait AiProvider: Send + Sync {
         input: &TemplateGenerationInput,
         config: &ProviderRuntimeConfig,
     ) -> AppResult<RawGeneratedTemplate>;
+
+    async fn translate_cv(
+        &self,
+        input: &CvTranslationInput,
+        config: &ProviderRuntimeConfig,
+    ) -> AppResult<RawTranslatedCv>;
 }

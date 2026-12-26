@@ -3,14 +3,21 @@ import { IconArrowLeft } from "../../components/Icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { api, buildSuggestedPdfFilename, formatApiError } from "../../services/api";
 import type {
+  ApiKeyStatus,
   ApplicationRecord,
   ApplicationStatus,
   CustomCvTemplate,
   CvDocument,
   JobPosting,
+  OAuthAccountStatus,
   PageSize,
+  ProviderConfig,
+  ProviderMetadata,
 } from "../../types/domain";
 import { CvEditorPanel } from "../cv/CvEditorPanel";
+import { CvLanguageMenu } from "../cv/CvLanguageMenu";
+import { CvLanguageModal } from "../cv/CvLanguageModal";
+import { applyLanguagePresetToDocument } from "../cv/cvLanguages";
 import { CvPreviewPanel } from "../cv/CvPreviewPanel";
 import { usePdfExport } from "../cv/usePdfExport";
 import { GroundingPanel } from "./GroundingPanel";
@@ -22,9 +29,15 @@ interface ApplicationWorkspaceProps {
   application: ApplicationRecord;
   customTemplates?: CustomCvTemplate[];
   defaultPageSize: PageSize;
+  activeProviderId?: string;
+  providers?: ProviderMetadata[];
+  providerConfigs?: Record<string, ProviderConfig>;
+  keyStatuses?: ApiKeyStatus[];
+  oauthStatuses?: OAuthAccountStatus[];
   onBack: () => void;
   onUpdated: (record: ApplicationRecord) => void;
   onOpenTemplates?: () => void;
+  onGoToSettings?: () => void;
   onNotify: (message: string, tone?: "info" | "error") => void;
 }
 
@@ -32,9 +45,15 @@ export function ApplicationWorkspace({
   application,
   customTemplates = [],
   defaultPageSize,
+  activeProviderId,
+  providers = [],
+  providerConfigs = {},
+  keyStatuses = [],
+  oauthStatuses = [],
   onBack,
   onUpdated,
   onOpenTemplates,
+  onGoToSettings,
   onNotify,
 }: ApplicationWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("editor");
@@ -51,6 +70,8 @@ export function ApplicationWorkspace({
   const [savingCv, setSavingCv] = useState(false);
   const [savingDetails, setSavingDetails] = useState(false);
   const [retailoring, setRetailoring] = useState(false);
+  const [translateModalOpen, setTranslateModalOpen] = useState(false);
+  const [labelsPanelRequest, setLabelsPanelRequest] = useState(0);
   const { exporting, exportPdf } = usePdfExport(onNotify);
 
   useEffect(() => {
@@ -155,6 +176,19 @@ export function ApplicationWorkspace({
         </div>
 
         <div className="page-header-actions">
+          <CvLanguageMenu
+            currentLanguage={cvDraft.language}
+            onSwitchHeadersLanguage={(code, name) => {
+              setCvDraft((prev) => applyLanguagePresetToDocument(prev, code));
+              setCvDirty(true);
+              onNotify(`CV headers switched to ${name}. Save changes to keep them.`);
+            }}
+            onOpenTranslateModal={() => setTranslateModalOpen(true)}
+            onCustomizeHeaders={() => {
+              setTab("editor");
+              setLabelsPanelRequest((n) => n + 1);
+            }}
+          />
           <button
             type="button"
             className="btn btn-sm"
@@ -211,6 +245,7 @@ export function ApplicationWorkspace({
             {tab === "editor" && (
               <CvEditorPanel
                 cv={cvDraft}
+                labelsPanelRequest={labelsPanelRequest}
                 onChange={(next) => {
                   setCvDraft(next);
                   setCvDirty(true);
@@ -259,6 +294,28 @@ export function ApplicationWorkspace({
           onOpenTemplates={onOpenTemplates}
         />
       </div>
+
+      <CvLanguageModal
+        open={translateModalOpen}
+        mode="translate-current"
+        sourceDocument={cvDraft}
+        activeProviderId={activeProviderId}
+        providers={providers}
+        providerConfigs={providerConfigs}
+        keyStatuses={keyStatuses}
+        oauthStatuses={oauthStatuses}
+        onClose={() => setTranslateModalOpen(false)}
+        onGoToSettings={onGoToSettings}
+        onComplete={(result) => {
+          setCvDraft(result.document);
+          setCvDirty(true);
+          onNotify(
+            result.usedAi
+              ? `Translated CV to ${result.languageName} with ${result.providerUsed ?? "AI"}. Click Save CV changes to keep it.`
+              : `Updated CV headers to ${result.languageName}. Click Save CV changes to keep them.`
+          );
+        }}
+      />
     </>
   );
 }

@@ -6,6 +6,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::domain::application::{ApplicationRecord, ApplicationSummary};
+use crate::domain::cv::GeneralCvRecord;
 use crate::domain::profile::UserProfile;
 use crate::domain::settings::AppSettings;
 use crate::domain::template::CustomCvTemplate;
@@ -178,6 +179,89 @@ impl StorageRepository for SqliteRepository {
         let affected = conn
             .execute("DELETE FROM applications WHERE id = ?1", params![id])
             .map_err(|e| AppError::Storage(format!("Failed to delete application: {e}")))?;
+        Ok(affected > 0)
+    }
+
+    fn list_general_cvs(&self) -> AppResult<Vec<GeneralCvRecord>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload FROM general_cvs ORDER BY is_primary DESC, updated_at DESC")
+            .map_err(|e| AppError::Storage(format!("Failed to query general CVs: {e}")))?;
+
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| AppError::Storage(format!("Failed to read general CVs: {e}")))?;
+
+        let mut records = Vec::new();
+        for row in rows {
+            let stored = row.map_err(|e| AppError::Storage(format!("Row read error: {e}")))?;
+            let decrypted = self.cipher.open(&stored)?;
+            let record: GeneralCvRecord = serde_json::from_str(&decrypted)
+                .map_err(|e| AppError::Storage(format!("Failed to parse general CV record: {e}")))?;
+            records.push(record);
+        }
+
+        Ok(records)
+    }
+
+    fn get_general_cv(&self, id: &str) -> AppResult<Option<GeneralCvRecord>> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM general_cvs WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load general CV: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let decrypted = self.cipher.open(&raw)?;
+                let record = serde_json::from_str(&decrypted).map_err(|e| {
+                    AppError::Storage(format!("Failed to parse general CV record: {e}"))
+                })?;
+                Ok(Some(record))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn save_general_cv(&self, record: &GeneralCvRecord) -> AppResult<()> {
+        let json = serde_json::to_string(record)
+            .map_err(|e| AppError::Storage(format!("Failed to serialize general CV: {e}")))?;
+        let sealed = self.cipher.seal(&json)?;
+
+        let conn = self.lock_conn()?;
+        conn.execute(
+            r#"
+            INSERT INTO general_cvs (id, language_code, is_primary, updated_at, payload)
+            VALUES (?1, ?2, ?3, ?4, ?5)
+            ON CONFLICT(id) DO UPDATE SET
+                language_code = excluded.language_code,
+                is_primary = excluded.is_primary,
+                updated_at = excluded.updated_at,
+                payload = excluded.payload
+            "#,
+            params![
+                record.id,
+                record.language_code,
+                if record.is_primary { 1_i64 } else { 0_i64 },
+                record.updated_at,
+                sealed
+            ],
+        )
+        .map_err(|e| AppError::Storage(format!("Failed to save general CV: {e}")))?;
+
+        set_owner_only_file_permissions(&self.db_path);
+        Ok(())
+    }
+
+    fn delete_general_cv(&self, id: &str) -> AppResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM general_cvs WHERE id = ?1", params![id])
+            .map_err(|e| AppError::Storage(format!("Failed to delete general CV: {e}")))?;
         Ok(affected > 0)
     }
 
@@ -407,5 +491,36 @@ mod tests {
 
         assert!(repo.delete_application("app-1").unwrap());
         assert!(repo.get_application("app-1").unwrap().is_none());
+
+        let gen = GeneralCvRecord {
+            id: "gen-pt".into(),
+            language_code: "pt".into(),
+            language_name: "Português".into(),
+            is_primary: true,
+            document: CvDocument {
+                target_role: "Engenheira de Sistemas".into(),
+                language: Some("pt".into()),
+                ..Default::default()
+            },
+            layout_id: DEFAULT_LAYOUT_ID.into(),
+            page_size: crate::domain::settings::PageSize::A4,
+            created_at: "2026-12-13T10:00:00Z".into(),
+            updated_at: "2026-12-13T10:00:00Z".into(),
+        };
+        repo.save_general_cv(&gen).unwrap();
+        let general_list = repo.list_general_cvs().unwrap();
+        assert_eq!(general_list.len(), 1);
+        assert_eq!(general_list[0].language_name, "Português");
+        assert_eq!(general_list[0].document.target_role, "Engenheira de Sistemas");
+
+        let raw_db_after = fs::read(&db_path).unwrap();
+        assert!(
+            !raw_db_after
+                .windows("Engenheira de Sistemas".len())
+                .any(|w| w == b"Engenheira de Sistemas"),
+            "Encrypted SQLite database should not contain plaintext General CV content"
+        );
+        assert!(repo.delete_general_cv("gen-pt").unwrap());
+        assert!(repo.get_general_cv("gen-pt").unwrap().is_none());
     }
 }

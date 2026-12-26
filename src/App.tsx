@@ -28,6 +28,8 @@ import {
   type AppSettings,
   type CustomCvTemplate,
   type CustomCvTemplateInput,
+  type GeneralCvInput,
+  type GeneralCvRecord,
   type OAuthAccountStatus,
   type OAuthSignInResult,
   type ProviderMetadata,
@@ -54,6 +56,7 @@ export function App() {
   const [selectedApplication, setSelectedApplication] =
     useState<ApplicationRecord | null>(null);
   const [customTemplates, setCustomTemplates] = useState<CustomCvTemplate[]>([]);
+  const [savedGeneralCvs, setSavedGeneralCvs] = useState<GeneralCvRecord[]>([]);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [providers, setProviders] = useState<ProviderMetadata[]>([]);
@@ -80,10 +83,45 @@ export function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const refreshGeneralCvs = useCallback(async () => {
+    const list = await api.listGeneralCvs();
+    setSavedGeneralCvs(list);
+  }, []);
+
+  const handleSaveGeneralCv = useCallback(
+    async (input: GeneralCvInput): Promise<GeneralCvRecord> => {
+      try {
+        const saved = await api.saveGeneralCv(input);
+        await refreshGeneralCvs();
+        return saved;
+      } catch (err) {
+        notify(formatApiError(err), "error");
+        throw err;
+      }
+    },
+    [refreshGeneralCvs, notify]
+  );
+
+  const handleDeleteGeneralCv = useCallback(
+    async (id: string) => {
+      try {
+        await api.deleteGeneralCv(id);
+        await refreshGeneralCvs();
+        notify("General CV language version deleted.");
+      } catch (err) {
+        notify(formatApiError(err), "error");
+      }
+    },
+    [refreshGeneralCvs, notify]
+  );
+
   const generalCv = useGeneralCvSession({
     profile,
     defaultLayoutId: settings.defaultLayoutId,
     defaultPageSize: settings.pageSize,
+    savedGeneralCvs,
+    onSaveGeneralCv: handleSaveGeneralCv,
+    onDeleteGeneralCv: handleDeleteGeneralCv,
     onNotify: notify,
   });
 
@@ -105,6 +143,7 @@ export function App() {
           loadedProfile,
           loadedApps,
           loadedTemplates,
+          loadedGeneralCvs,
           loadedSettings,
           loadedProviders,
           loadedKeys,
@@ -114,6 +153,7 @@ export function App() {
           api.getProfile(),
           api.listApplications(),
           api.listCustomTemplates(),
+          api.listGeneralCvs().catch(() => [] as GeneralCvRecord[]),
           api.getSettings(),
           api.listProviders(),
           api.listApiKeyStatuses(),
@@ -125,6 +165,7 @@ export function App() {
         setProfile(loadedProfile);
         setApplications(loadedApps);
         setCustomTemplates(loadedTemplates);
+        setSavedGeneralCvs(loadedGeneralCvs);
         setSettings(loadedSettings);
         setProviders(loadedProviders);
         setKeyStatuses(loadedKeys);
@@ -424,9 +465,15 @@ export function App() {
             application={selectedApplication}
             customTemplates={customTemplates}
             defaultPageSize={settings.pageSize}
+            activeProviderId={settings.activeProviderId}
+            providers={providers}
+            providerConfigs={settings.providerConfigs}
+            keyStatuses={keyStatuses}
+            oauthStatuses={oauthStatuses}
             onBack={() => setSelectedApplication(null)}
             onUpdated={handleApplicationUpdated}
             onOpenTemplates={() => setRoute("templates")}
+            onGoToSettings={() => setRoute("settings")}
             onNotify={notify}
           />
         ) : route === "applications" ? (
@@ -453,7 +500,22 @@ export function App() {
             layoutId={generalCv.layoutId}
             pageSize={generalCv.pageSize}
             customTemplates={customTemplates}
+            savedVersions={generalCv.savedVersions}
+            activeVersionId={generalCv.activeVersionId}
+            activeLanguageCode={generalCv.activeLanguageCode}
+            activeLanguageName={generalCv.activeLanguageName}
+            saving={generalCv.saving}
+            activeProviderId={settings.activeProviderId}
+            providers={providers}
+            providerConfigs={settings.providerConfigs}
+            keyStatuses={keyStatuses}
+            oauthStatuses={oauthStatuses}
             onDocumentChange={generalCv.handleDocumentChange}
+            onSwitchHeadersLanguage={generalCv.handleSwitchHeadersLanguage}
+            onCreateLanguageVersion={generalCv.handleCreateLanguageVersion}
+            onTranslateCurrentVersion={generalCv.handleTranslateCurrentVersion}
+            onSelectVersion={generalCv.handleSelectVersion}
+            onDeleteVersion={generalCv.handleDeleteVersion}
             onResetToProfile={generalCv.handleResetToProfile}
             onLayoutChange={generalCv.setLayoutId}
             onPageSizeChange={generalCv.setPageSize}
@@ -463,6 +525,7 @@ export function App() {
               openImportModal("file");
             }}
             onOpenTemplates={() => setRoute("templates")}
+            onGoToSettings={() => setRoute("settings")}
             onNotify={notify}
           />
         ) : route === "profile" ? (

@@ -353,6 +353,8 @@ mod tests {
                 }],
                 included: true,
             }],
+            language: None,
+            labels: None,
         };
 
         let pdf_bytes = ClassicEditorialPdfRenderer::new()
@@ -364,6 +366,77 @@ mod tests {
         assert!(parsed.extracted_text.contains("Fjord Cloud"));
         assert!(parsed.extracted_text.contains("OPEN SOURCE"));
         assert!(parsed.extracted_text.contains("Paperpuff"));
+    }
+
+    #[test]
+    fn renders_localized_headings_and_present_label_in_pdf_roundtrip() {
+        let pt_labels = crate::domain::cv::CvLabels {
+            profile: "Perfil".into(),
+            experience: "Experiência".into(),
+            education: "Formação".into(),
+            skills: "Competências".into(),
+            languages: "Idiomas".into(),
+            contact: "Contacto".into(),
+            present: "Atual".into(),
+            core_skills: "Principais".into(),
+        };
+        let cv = CvDocument {
+            contact: ContactInfo {
+                full_name: "Inês Ferreira".into(),
+                email: "ines@example.com".into(),
+                location: "Lisboa, Portugal".into(),
+                ..Default::default()
+            },
+            target_role: "Engenheira de Software".into(),
+            summary: "Engenheira focada em aplicações locais.".into(),
+            experiences: vec![TailoredExperience {
+                source_id: "e1".into(),
+                role: "Engenheira Sénior".into(),
+                company: "Atlantic Labs".into(),
+                location: "Lisboa".into(),
+                start_date: "2023-01".into(),
+                end_date: None,
+                current: true,
+                highlights: vec!["Construiu exportação PDF multilingue.".into()],
+                included: true,
+            }],
+            education: vec![],
+            skills: vec![TailoredSkill {
+                source_id: "s1".into(),
+                name: "Rust".into(),
+                category: String::new(),
+                included: true,
+            }],
+            languages: vec![],
+            custom_sections: vec![],
+            language: Some("pt".into()),
+            labels: Some(pt_labels),
+        };
+
+        let classic_bytes = ClassicEditorialPdfRenderer::new()
+            .render(&cv, PageSize::A4)
+            .unwrap();
+        let classic_text = extract_text_from_cv_bytes("ines_pt.pdf", &classic_bytes)
+            .unwrap()
+            .extracted_text;
+        assert!(classic_text.contains("PERFIL"));
+        assert!(classic_text.contains("EXPERIÊNCIA"));
+        assert!(classic_text.contains("COMPETÊNCIAS"));
+        assert!(classic_text.contains("Atual"));
+        assert!(classic_text.contains("Principais"));
+
+        let modern_bytes = crate::pdf::styled_renderer::render_styled_cv_pdf(
+            &crate::domain::template::modern_executive_style(),
+            &cv,
+            PageSize::A4,
+        )
+        .unwrap();
+        let modern_text = extract_text_from_cv_bytes("ines_pt_modern.pdf", &modern_bytes)
+            .unwrap()
+            .extracted_text;
+        assert!(modern_text.contains("CONTACTO"));
+        assert!(modern_text.contains("EXPERIÊNCIA"));
+        assert!(modern_text.contains("Atual"));
     }
 
     #[test]
