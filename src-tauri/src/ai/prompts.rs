@@ -182,8 +182,21 @@ pub fn build_cv_tailoring_user_prompt(input: &TailorCvInput) -> String {
         serde_json::to_string_pretty(&input.profile).unwrap_or_else(|_| "{}".to_string());
     let job_json = serde_json::to_string_pretty(&input.job).unwrap_or_else(|_| "{}".to_string());
 
+    let language_note = input
+        .target_language
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|lang| {
+            let safe_lang = sanitize_plain_text(lang, 80);
+            format!(
+                "\n\nTARGET CV LANGUAGE: {safe_lang}\nWrite `targetRole`, `summary`, refined `highlights`, `matchedStrengths`, and `missingRequirements` strictly in {safe_lang} matching the candidate's saved profile."
+            )
+        })
+        .unwrap_or_default();
+
     format!(
-        "CANDIDATE MASTER PROFILE (SINGLE SOURCE OF TRUTH):\n{profile_json}\n\nTARGET JOB VACANCY:\n{job_json}\n\nTailor the CV strictly using only verified facts from the candidate's master profile."
+        "CANDIDATE MASTER PROFILE (SINGLE SOURCE OF TRUTH):\n{profile_json}\n\nTARGET JOB VACANCY:\n{job_json}{language_note}\n\nTailor the CV strictly using only verified facts from the candidate's master profile."
     )
 }
 
@@ -288,17 +301,83 @@ pub fn build_cv_translation_user_prompt(input: &CvTranslationInput) -> String {
 
     // Send only translatable text fields + sourceIds in compact JSON (omits emails, phones, URLs,
     // dates, companies, and included flags, cutting payload size ~50% and avoiding PII echo).
+    let experiences_json: Vec<serde_json::Value> = doc
+        .experiences
+        .iter()
+        .map(|e| {
+            let mut obj = serde_json::Map::new();
+            obj.insert("sourceId".into(), serde_json::json!(e.source_id));
+            obj.insert("role".into(), serde_json::json!(e.role));
+            obj.insert("location".into(), serde_json::json!(e.location));
+            if let Some(summary) = input
+                .experience_summaries
+                .get(&e.source_id)
+                .filter(|s| !s.trim().is_empty())
+            {
+                obj.insert("summary".into(), serde_json::json!(summary));
+            }
+            obj.insert("highlights".into(), serde_json::json!(e.highlights));
+            serde_json::Value::Object(obj)
+        })
+        .collect();
+
+    let skills_json: Vec<serde_json::Value> = doc
+        .skills
+        .iter()
+        .map(|s| {
+            let mut obj = serde_json::Map::new();
+            obj.insert("sourceId".into(), serde_json::json!(s.source_id));
+            obj.insert("name".into(), serde_json::json!(s.name));
+            obj.insert("category".into(), serde_json::json!(s.category));
+            if let Some(proficiency) = input
+                .skill_proficiencies
+                .get(&s.source_id)
+                .filter(|p| !p.trim().is_empty())
+            {
+                obj.insert("proficiency".into(), serde_json::json!(proficiency));
+            }
+            serde_json::Value::Object(obj)
+        })
+        .collect();
+
+    let custom_sections_json: Vec<serde_json::Value> = doc
+        .custom_sections
+        .iter()
+        .map(|sec| {
+            let items: Vec<serde_json::Value> = sec
+                .items
+                .iter()
+                .map(|item| {
+                    let mut obj = serde_json::Map::new();
+                    obj.insert("sourceId".into(), serde_json::json!(item.source_id));
+                    obj.insert("title".into(), serde_json::json!(item.title));
+                    obj.insert("subtitle".into(), serde_json::json!(item.subtitle));
+                    obj.insert("location".into(), serde_json::json!(item.location));
+                    if let Some(summary) = input
+                        .custom_item_summaries
+                        .get(&item.source_id)
+                        .filter(|s| !s.trim().is_empty())
+                    {
+                        obj.insert("summary".into(), serde_json::json!(summary));
+                    }
+                    obj.insert("highlights".into(), serde_json::json!(item.highlights));
+                    serde_json::Value::Object(obj)
+                })
+                .collect();
+            serde_json::json!({
+                "sourceId": sec.source_id,
+                "title": sec.title,
+                "items": items,
+            })
+        })
+        .collect();
+
     let payload = serde_json::json!({
         "labels": input.suggested_labels.as_ref().or(doc.labels.as_ref()),
         "targetRole": doc.target_role,
         "contactLocation": doc.contact.location,
         "summary": doc.summary,
-        "experiences": doc.experiences.iter().map(|e| serde_json::json!({
-            "sourceId": e.source_id,
-            "role": e.role,
-            "location": e.location,
-            "highlights": e.highlights,
-        })).collect::<Vec<_>>(),
+        "experiences": experiences_json,
         "education": doc.education.iter().map(|e| serde_json::json!({
             "sourceId": e.source_id,
             "degree": e.degree,
@@ -308,27 +387,13 @@ pub fn build_cv_translation_user_prompt(input: &CvTranslationInput) -> String {
             "honors": e.honors,
             "highlights": e.highlights,
         })).collect::<Vec<_>>(),
-        "skills": doc.skills.iter().map(|s| serde_json::json!({
-            "sourceId": s.source_id,
-            "name": s.name,
-            "category": s.category,
-        })).collect::<Vec<_>>(),
+        "skills": skills_json,
         "languages": doc.languages.iter().map(|l| serde_json::json!({
             "sourceId": l.source_id,
             "name": l.name,
             "proficiency": l.proficiency,
         })).collect::<Vec<_>>(),
-        "customSections": doc.custom_sections.iter().map(|sec| serde_json::json!({
-            "sourceId": sec.source_id,
-            "title": sec.title,
-            "items": sec.items.iter().map(|item| serde_json::json!({
-                "sourceId": item.source_id,
-                "title": item.title,
-                "subtitle": item.subtitle,
-                "location": item.location,
-                "highlights": item.highlights,
-            })).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
+        "customSections": custom_sections_json,
     });
 
     let compact_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());

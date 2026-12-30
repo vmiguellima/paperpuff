@@ -208,6 +208,30 @@ export interface CvDocument {
   labels?: CvLabels | null;
 }
 
+export interface ProfileRecord {
+  id: string;
+  languageCode: string;
+  languageName: string;
+  isPrimary: boolean;
+  profile: UserProfile;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProfileRecordInput {
+  id: string | null;
+  languageCode: string;
+  languageName: string;
+  isPrimary: boolean;
+  profile: UserProfile;
+}
+
+export interface TranslatedProfileResult {
+  profile: UserProfile;
+  suggestedLabels?: CvLabels | null;
+  providerUsed: string;
+}
+
 export interface GeneralCvRecord {
   id: string;
   languageCode: string;
@@ -216,6 +240,8 @@ export interface GeneralCvRecord {
   document: CvDocument;
   layoutId: string;
   pageSize: PageSize;
+  contentCustomized?: boolean;
+  profileUpdatedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -228,6 +254,8 @@ export interface GeneralCvInput {
   document: CvDocument;
   layoutId: string;
   pageSize: PageSize;
+  contentCustomized?: boolean;
+  profileUpdatedAt?: string | null;
 }
 
 export interface TranslatedCvResult {
@@ -358,6 +386,7 @@ export interface ApplicationSummary {
   status: ApplicationStatus;
   appliedDate: string;
   layoutId: string;
+  language?: string | null;
   updatedAt: string;
 }
 

@@ -308,4 +308,54 @@ impl UserProfile {
             || !self.languages.is_empty()
             || self.custom_sections.iter().any(|s| !s.items.is_empty())
     }
+
+    /// Checks whether the profile contains any user-entered content (contact, summary, or entries).
+    pub fn has_any_content(&self) -> bool {
+        self.has_tailorable_content()
+            || !self.contact.full_name.trim().is_empty()
+            || !self.contact.headline.trim().is_empty()
+            || !self.contact.email.trim().is_empty()
+            || !self.contact.phone.trim().is_empty()
+            || !self.contact.location.trim().is_empty()
+            || !self.contact.website.trim().is_empty()
+            || !self.contact.linkedin.trim().is_empty()
+            || !self.contact.github.trim().is_empty()
+            || !self.summary.trim().is_empty()
+    }
+}
+
+/// Stored language-specific master profile persisted encrypted at rest.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRecord {
+    pub id: String,
+    pub language_code: String,
+    pub language_name: String,
+    #[serde(default)]
+    pub is_primary: bool,
+    pub profile: UserProfile,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Input payload for creating or updating a stored language-specific master profile.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRecordInput {
+    pub id: Option<String>,
+    pub language_code: String,
+    pub language_name: String,
+    #[serde(default)]
+    pub is_primary: bool,
+    pub profile: UserProfile,
+}
+
+/// Result returned after translating a UserProfile with an AI provider.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslatedProfileResult {
+    pub profile: UserProfile,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_labels: Option<crate::domain::cv::CvLabels>,
+    pub provider_used: String,
 }

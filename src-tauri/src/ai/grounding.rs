@@ -741,6 +741,276 @@ pub fn ground_translated_cv(
     }
 }
 
+/// Anchors an AI-translated `RawTranslatedCv` back to a source `UserProfile` so that no entries,
+/// IDs, dates, companies, contact links, URLs, or technologies can ever be invented, dropped, or
+/// corrupted when creating or translating a language-specific Profile.
+pub fn ground_translated_profile(
+    original: &UserProfile,
+    translated: crate::ai::provider::RawTranslatedCv,
+    suggested_labels: Option<&crate::domain::cv::CvLabels>,
+) -> (UserProfile, crate::domain::cv::CvLabels) {
+    let pick = |candidate: &str, fallback: &str| -> String {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            fallback.to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+
+    let pick_highlights = |candidate: &[String], fallback: &[String]| -> Vec<String> {
+        let cleaned: Vec<String> = candidate
+            .iter()
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            fallback.to_vec()
+        } else {
+            cleaned
+        }
+    };
+
+    let exp_map: HashMap<&str, &crate::ai::provider::RawTranslatedExperience> = translated
+        .experiences
+        .iter()
+        .map(|e| (e.source_id.as_str(), e))
+        .collect();
+    let experiences = original
+        .experiences
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = exp_map.get(orig.id.as_str()) {
+                crate::domain::profile::ExperienceItem {
+                    id: orig.id.clone(),
+                    role: pick(&tr.role, &orig.role),
+                    company: orig.company.clone(),
+                    location: pick(&tr.location, &orig.location),
+                    start_date: orig.start_date.clone(),
+                    end_date: orig.end_date.clone(),
+                    current: orig.current,
+                    summary: if orig.summary.trim().is_empty() {
+                        String::new()
+                    } else {
+                        pick(&tr.summary, &orig.summary)
+                    },
+                    highlights: if orig.highlights.is_empty() {
+                        Vec::new()
+                    } else {
+                        pick_highlights(&tr.highlights, &orig.highlights)
+                    },
+                    technologies: orig.technologies.clone(),
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let edu_map: HashMap<&str, &crate::ai::provider::RawTranslatedEducation> = translated
+        .education
+        .iter()
+        .map(|e| (e.source_id.as_str(), e))
+        .collect();
+    let education = original
+        .education
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = edu_map.get(orig.id.as_str()) {
+                crate::domain::profile::EducationItem {
+                    id: orig.id.clone(),
+                    degree: pick(&tr.degree, &orig.degree),
+                    field_of_study: pick(&tr.field_of_study, &orig.field_of_study),
+                    institution: pick(&tr.institution, &orig.institution),
+                    location: pick(&tr.location, &orig.location),
+                    start_date: orig.start_date.clone(),
+                    end_date: orig.end_date.clone(),
+                    honors: pick(&tr.honors, &orig.honors),
+                    highlights: if orig.highlights.is_empty() {
+                        Vec::new()
+                    } else {
+                        pick_highlights(&tr.highlights, &orig.highlights)
+                    },
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let skill_map: HashMap<&str, &crate::ai::provider::RawTranslatedSkill> = translated
+        .skills
+        .iter()
+        .map(|s| (s.source_id.as_str(), s))
+        .collect();
+    let skills = original
+        .skills
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = skill_map.get(orig.id.as_str()) {
+                let proficiency = match &orig.proficiency {
+                    Some(orig_prof) if !orig_prof.trim().is_empty() => {
+                        let candidate = tr.proficiency.as_deref().unwrap_or("").trim();
+                        Some(if candidate.is_empty() {
+                            orig_prof.clone()
+                        } else {
+                            candidate.to_string()
+                        })
+                    }
+                    _ => None,
+                };
+                crate::domain::profile::SkillItem {
+                    id: orig.id.clone(),
+                    name: pick(&tr.name, &orig.name),
+                    category: pick(&tr.category, &orig.category),
+                    proficiency,
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let lang_map: HashMap<&str, &crate::ai::provider::RawTranslatedLanguage> = translated
+        .languages
+        .iter()
+        .map(|l| (l.source_id.as_str(), l))
+        .collect();
+    let languages = original
+        .languages
+        .iter()
+        .map(|orig| {
+            if let Some(tr) = lang_map.get(orig.id.as_str()) {
+                crate::domain::profile::LanguageItem {
+                    id: orig.id.clone(),
+                    name: pick(&tr.name, &orig.name),
+                    proficiency: pick(&tr.proficiency, &orig.proficiency),
+                }
+            } else {
+                orig.clone()
+            }
+        })
+        .collect();
+
+    let custom_map: HashMap<&str, &crate::ai::provider::RawTranslatedCustomSection> = translated
+        .custom_sections
+        .iter()
+        .map(|s| (s.source_id.as_str(), s))
+        .collect();
+    let custom_sections = original
+        .custom_sections
+        .iter()
+        .map(|orig_sec| {
+            let tr_sec = custom_map.get(orig_sec.id.as_str()).copied();
+            let item_map: HashMap<&str, &crate::ai::provider::RawTranslatedCustomSectionItem> =
+                tr_sec
+                    .map(|s| s.items.iter().map(|i| (i.source_id.as_str(), i)).collect())
+                    .unwrap_or_default();
+
+            let items = orig_sec
+                .items
+                .iter()
+                .map(|orig_item| {
+                    if let Some(tr_item) = item_map.get(orig_item.id.as_str()) {
+                        crate::domain::profile::CustomSectionItem {
+                            id: orig_item.id.clone(),
+                            title: pick(&tr_item.title, &orig_item.title),
+                            subtitle: pick(&tr_item.subtitle, &orig_item.subtitle),
+                            location: pick(&tr_item.location, &orig_item.location),
+                            url: orig_item.url.clone(),
+                            start_date: orig_item.start_date.clone(),
+                            end_date: orig_item.end_date.clone(),
+                            current: orig_item.current,
+                            summary: if orig_item.summary.trim().is_empty() {
+                                String::new()
+                            } else {
+                                pick(&tr_item.summary, &orig_item.summary)
+                            },
+                            highlights: if orig_item.highlights.is_empty() {
+                                Vec::new()
+                            } else {
+                                pick_highlights(&tr_item.highlights, &orig_item.highlights)
+                            },
+                            technologies: orig_item.technologies.clone(),
+                        }
+                    } else {
+                        orig_item.clone()
+                    }
+                })
+                .collect();
+
+            crate::domain::profile::CustomSection {
+                id: orig_sec.id.clone(),
+                title: tr_sec
+                    .map(|s| pick(&s.title, &orig_sec.title))
+                    .unwrap_or_else(|| orig_sec.title.clone()),
+                items,
+            }
+        })
+        .collect();
+
+    let mut contact = original.contact.clone();
+    let tr_location = if !translated.contact_location.trim().is_empty() {
+        translated.contact_location.trim()
+    } else {
+        translated
+            .contact
+            .as_ref()
+            .map(|c| c.location.trim())
+            .unwrap_or("")
+    };
+    if !original.contact.location.trim().is_empty() && !tr_location.is_empty() {
+        contact.location = tr_location.to_string();
+    }
+
+    let tr_headline = if !translated.target_role.trim().is_empty() {
+        translated.target_role.trim()
+    } else if !translated.contact_headline.trim().is_empty() {
+        translated.contact_headline.trim()
+    } else {
+        translated
+            .contact
+            .as_ref()
+            .map(|c| c.headline.trim())
+            .unwrap_or("")
+    };
+    if !original.contact.headline.trim().is_empty() && !tr_headline.is_empty() {
+        contact.headline = tr_headline.to_string();
+    }
+
+    let fallback_labels = crate::domain::cv::CvLabels::resolve(suggested_labels);
+    let resolved_labels = match translated.labels {
+        Some(tr_labels) => crate::domain::cv::CvLabels {
+            profile: pick(&tr_labels.profile, &fallback_labels.profile),
+            experience: pick(&tr_labels.experience, &fallback_labels.experience),
+            education: pick(&tr_labels.education, &fallback_labels.education),
+            skills: pick(&tr_labels.skills, &fallback_labels.skills),
+            languages: pick(&tr_labels.languages, &fallback_labels.languages),
+            contact: pick(&tr_labels.contact, &fallback_labels.contact),
+            present: pick(&tr_labels.present, &fallback_labels.present),
+            core_skills: pick(&tr_labels.core_skills, &fallback_labels.core_skills),
+        },
+        None => fallback_labels,
+    };
+
+    let profile = UserProfile {
+        contact,
+        summary: if original.summary.trim().is_empty() {
+            String::new()
+        } else {
+            pick(&translated.summary, &original.summary)
+        },
+        experiences,
+        education,
+        skills,
+        languages,
+        custom_sections,
+        updated_at: String::new(),
+    };
+
+    (profile, resolved_labels)
+}
+
 fn clean_string_list(items: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
     items
@@ -1015,12 +1285,14 @@ mod tests {
                     role: "Engenheira de Software Sénior".into(),
                     location: "Lisboa".into(),
                     highlights: vec!["Desenvolveu armazenamento SQLite encriptado.".into()],
+                    ..Default::default()
                 },
                 crate::ai::provider::RawTranslatedExperience {
                     source_id: "fake-exp".into(),
                     role: "CTO".into(),
                     location: "Mars".into(),
                     highlights: vec!["Invented work.".into()],
+                    ..Default::default()
                 },
             ],
             education: vec![crate::ai::provider::RawTranslatedEducation {
@@ -1036,6 +1308,7 @@ mod tests {
                 source_id: "sk-1".into(),
                 name: "Rust".into(),
                 category: "Linguagens".into(),
+                ..Default::default()
             }],
             languages: vec![crate::ai::provider::RawTranslatedLanguage {
                 source_id: "lang-1".into(),
@@ -1077,5 +1350,61 @@ mod tests {
         assert!(!grounded.languages[0].included);
         assert_eq!(grounded.language.as_deref(), Some("pt"));
         assert_eq!(grounded.resolved_labels().experience, "Experiência");
+    }
+
+    #[test]
+    fn ground_translated_profile_preserves_facts_technologies_and_ids() {
+        let mut original = sample_profile();
+        original.skills[0].proficiency = Some("Expert".into());
+
+        let llm_output = crate::ai::provider::RawTranslatedCv {
+            target_role: "Engenheira Backend".into(),
+            summary: "Engenheira backend especializada em serviços distribuídos em Rust.".into(),
+            experiences: vec![
+                crate::ai::provider::RawTranslatedExperience {
+                    source_id: "exp-1".into(),
+                    role: "Engenheira de Software".into(),
+                    location: "Amesterdão".into(),
+                    summary: "Desenvolveu APIs em Rust e PostgreSQL.".into(),
+                    highlights: vec!["Reduziu a latência p99 em 35%.".into()],
+                },
+                crate::ai::provider::RawTranslatedExperience {
+                    source_id: "hallucinated".into(),
+                    role: "VP".into(),
+                    ..Default::default()
+                },
+            ],
+            skills: vec![crate::ai::provider::RawTranslatedSkill {
+                source_id: "sk-1".into(),
+                name: "Rust".into(),
+                category: "Linguagens".into(),
+                proficiency: Some("Especialista".into()),
+            }],
+            ..Default::default()
+        };
+
+        let pt_preset = crate::domain::cv::CvLabels::for_language_code("pt").unwrap();
+        let (translated, labels) =
+            ground_translated_profile(&original, llm_output, Some(&pt_preset));
+
+        assert_eq!(translated.contact.full_name, "Elena Rostova");
+        assert_eq!(translated.contact.email, "elena@example.com");
+        assert_eq!(translated.contact.headline, "Engenheira Backend");
+        assert_eq!(translated.experiences.len(), 1);
+        assert_eq!(translated.experiences[0].company, "Northwind");
+        assert_eq!(translated.experiences[0].start_date, "2022-01");
+        assert_eq!(
+            translated.experiences[0].technologies,
+            vec!["Rust", "PostgreSQL"]
+        );
+        assert_eq!(
+            translated.experiences[0].summary,
+            "Desenvolveu APIs em Rust e PostgreSQL."
+        );
+        assert_eq!(
+            translated.skills[0].proficiency.as_deref(),
+            Some("Especialista")
+        );
+        assert_eq!(labels.experience, "Experiência");
     }
 }

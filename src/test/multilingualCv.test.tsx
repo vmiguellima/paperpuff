@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApplicationWorkspace } from "../features/applications/ApplicationWorkspace";
 import { buildGeneralCvDocument } from "../features/cv/cvDocumentBuilder";
@@ -9,6 +9,9 @@ import {
   resolveCvLabels,
 } from "../features/cv/cvLanguages";
 import { GeneralCvView } from "../features/general-cv/GeneralCvView";
+import { useGeneralCvSession } from "../features/general-cv/useGeneralCvSession";
+import { ProfileView } from "../features/profile/ProfileView";
+import { TailorModal } from "../features/tailor/TailorModal";
 import { ClassicEditorialLayout } from "../layouts/classic-editorial/ClassicEditorialLayout";
 import { ModernExecutiveLayout } from "../layouts/modern-executive/ModernExecutiveLayout";
 import { DEFAULT_LAYOUT_ID } from "../layouts/registry";
@@ -17,7 +20,10 @@ import type {
   ApplicationRecord,
   CvDocument,
   GeneralCvRecord,
+  ProfileRecord,
   ProviderMetadata,
+  TranslatedProfileResult,
+  TranslationProgressEvent,
   UserProfile,
 } from "../types/domain";
 
@@ -92,6 +98,46 @@ const sampleProfile: UserProfile = {
   updatedAt: "2026-12-13T10:00:00Z",
 };
 
+const samplePtProfile: UserProfile = {
+  ...sampleProfile,
+  contact: {
+    ...sampleProfile.contact,
+    headline: "Engenheira de Produto Sénior",
+    location: "Lisboa, Portugal",
+  },
+  summary: "Engenheira focada em produto a construir software local-first.",
+  experiences: [
+    {
+      ...sampleProfile.experiences[0],
+      role: "Engenheira de Software Sénior",
+      location: "Lisboa",
+      highlights: ["Desenvolveu fluxos desktop encriptados em Rust e React."],
+    },
+  ],
+  updatedAt: "2026-12-14T10:00:00Z",
+};
+
+const sampleProfileRecords: ProfileRecord[] = [
+  {
+    id: "prof-en",
+    languageCode: "en",
+    languageName: "English",
+    isPrimary: true,
+    profile: sampleProfile,
+    createdAt: "2026-12-13T10:00:00Z",
+    updatedAt: "2026-12-13T10:00:00Z",
+  },
+  {
+    id: "prof-pt",
+    languageCode: "pt",
+    languageName: "Português",
+    isPrimary: false,
+    profile: samplePtProfile,
+    createdAt: "2026-12-14T10:00:00Z",
+    updatedAt: "2026-12-14T10:00:00Z",
+  },
+];
+
 const openAiProvider: ProviderMetadata = {
   id: "openai",
   name: "OpenAI (ChatGPT)",
@@ -102,6 +148,19 @@ const openAiProvider: ProviderMetadata = {
   supportsCustomBaseUrl: true,
   defaultBaseUrl: "https://api.openai.com/v1",
   isOffline: false,
+  oauth: null,
+};
+
+const offlineProvider: ProviderMetadata = {
+  id: "local-extractive",
+  name: "Built-in Offline Matcher",
+  description: "Offline matcher",
+  defaultModel: "extractive-v1",
+  suggestedModels: ["extractive-v1"],
+  requiresApiKey: false,
+  supportsCustomBaseUrl: false,
+  defaultBaseUrl: null,
+  isOffline: true,
   oauth: null,
 };
 
@@ -195,62 +254,38 @@ describe("CvEditorPanel discreet manual editing", () => {
   });
 });
 
-describe("GeneralCvView & ApplicationWorkspace language menu and AI translation", () => {
-  it("switches headers offline, opens Add language modal, and creates manual or AI-translated General CVs", async () => {
-    const enDoc = buildGeneralCvDocument(sampleProfile);
-    const ptPreset = CV_LANGUAGE_PRESETS.find((p) => p.code === "pt")!;
-    const savedVersions: GeneralCvRecord[] = [
-      {
-        id: "gen-en",
-        languageCode: "en",
-        languageName: "English",
-        isPrimary: true,
-        document: { ...enDoc, language: "en" },
-        layoutId: DEFAULT_LAYOUT_ID,
-        pageSize: "a4",
-        createdAt: "2026-12-13T10:00:00Z",
-        updatedAt: "2026-12-13T10:00:00Z",
-      },
-      {
-        id: "gen-pt",
-        languageCode: "pt",
-        languageName: "Português",
-        isPrimary: false,
-        document: { ...enDoc, language: "pt", labels: ptPreset.labels },
-        layoutId: DEFAULT_LAYOUT_ID,
-        pageSize: "a4",
-        createdAt: "2026-12-13T10:05:00Z",
-        updatedAt: "2026-12-13T10:05:00Z",
-      },
-    ];
+describe("ProfileView multilingual management & AI profile translation", () => {
+  it("switches profile languages, adds an AI-translated language profile with live progress, and confirms deletion", async () => {
+    let emitProgress: ((evt: TranslationProgressEvent) => void) | null = null;
+    let resolveTranslation: ((res: TranslatedProfileResult) => void) | null = null;
 
-    const onSelectVersion = vi.fn();
-    const onCreateLanguageVersion = vi.fn();
-    const onSwitchHeadersLanguage = vi.fn();
-    const onNotify = vi.fn();
+    const progressSpy = vi
+      .spyOn(api, "onCvTranslationProgress")
+      .mockImplementation(async (handler) => {
+        emitProgress = handler;
+        return () => {
+          emitProgress = null;
+        };
+      });
+    const translateSpy = vi.spyOn(api, "translateProfile").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveTranslation = resolve;
+        })
+    );
 
-    const translateSpy = vi.spyOn(api, "translateCvDocument").mockResolvedValue({
-      document: {
-        ...enDoc,
-        targetRole: "Engenheira de Produto Sénior",
-        language: "de",
-        labels: CV_LANGUAGE_PRESETS.find((p) => p.code === "de")!.labels,
-      },
-      providerUsed: "OpenAI (gpt-4o-mini)",
-    });
+    const onSelectProfile = vi.fn();
+    const onCreateLanguageProfile = vi.fn();
+    const onDeleteProfile = vi.fn();
 
     render(
-      <GeneralCvView
+      <ProfileView
         profile={sampleProfile}
-        document={enDoc}
-        isCustomized={true}
-        profileOutOfSync={false}
-        layoutId={DEFAULT_LAYOUT_ID}
-        pageSize="a4"
-        savedVersions={savedVersions}
-        activeVersionId="gen-en"
+        profiles={sampleProfileRecords}
+        activeProfileId="prof-en"
         activeLanguageCode="en"
         activeLanguageName="English"
+        saving={false}
         activeProviderId="openai"
         providers={[openAiProvider]}
         providerConfigs={{ openai: { model: "gpt-4o-mini", baseUrl: null } }}
@@ -258,41 +293,177 @@ describe("GeneralCvView & ApplicationWorkspace language menu and AI translation"
           { providerId: "openai", configured: true, storageBackend: "OS Keyring" },
         ]}
         oauthStatuses={[]}
-        onDocumentChange={vi.fn()}
-        onSwitchHeadersLanguage={onSwitchHeadersLanguage}
-        onCreateLanguageVersion={onCreateLanguageVersion}
-        onSelectVersion={onSelectVersion}
-        onDeleteVersion={vi.fn()}
-        onResetToProfile={vi.fn()}
-        onLayoutChange={vi.fn()}
-        onPageSizeChange={vi.fn()}
-        onOpenProfile={vi.fn()}
-        onImportCv={vi.fn()}
-        onNotify={onNotify}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+        onSelectProfile={onSelectProfile}
+        onCreateLanguageProfile={onCreateLanguageProfile}
+        onDeleteProfile={onDeleteProfile}
+        onOpenImport={vi.fn()}
       />
     );
 
-    // Open discreet language menu and switch to saved Portuguese version
-    fireEvent.click(screen.getByRole("button", { name: /CV language: English/i }));
+    // Switch to Portuguese saved profile
+    fireEvent.click(screen.getByRole("button", { name: /Profile language: English/i }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Português" }));
-    expect(onSelectVersion).toHaveBeenCalledWith("gen-pt");
+    expect(onSelectProfile).toHaveBeenCalledWith("prof-pt");
 
-    // Re-open menu and trigger "+ Add another language CV…" -> Translate with AI
-    fireEvent.click(screen.getByRole("button", { name: /CV language: English/i }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Add another language CV/i }));
+    // Add a new language profile with AI translation (defaults to next unused preset, e.g. Español)
+    fireEvent.click(screen.getByRole("button", { name: /Profile language: English/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Add profile language/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Translate from English with AI/i })
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: /Translate with AI/i }));
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(emitProgress).not.toBeNull();
+    });
+
+    act(() => {
+      emitProgress?.({
+        stage: "translating",
+        message: "Translating work experience…",
+        detail: "OpenAI (gpt-4o-mini) · 1.2k chars received",
+        percent: 62,
+        completedSections: ["Summary", "Experience"],
+      });
+    });
+
+    expect(screen.getByText("Translating work experience…")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+    expect(screen.getByText("✓ Summary")).toBeInTheDocument();
+
+    act(() => {
+      resolveTranslation?.({
+        profile: samplePtProfile,
+        suggestedLabels: CV_LANGUAGE_PRESETS.find((p) => p.code === "es")!.labels,
+        providerUsed: "OpenAI (gpt-4o-mini)",
+      });
+    });
+
     await waitFor(() => {
       expect(translateSpy).toHaveBeenCalledTimes(1);
-      expect(onCreateLanguageVersion).toHaveBeenCalledWith(
+      expect(onCreateLanguageProfile).toHaveBeenCalledWith(
         expect.objectContaining({
-          usedAi: true,
+          languageCode: "es",
+          action: "ai",
           providerUsed: "OpenAI (gpt-4o-mini)",
         })
       );
     });
 
+    // Confirm deletion of Portuguese profile
+    fireEvent.click(screen.getByRole("button", { name: /Profile language: English/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Delete Português profile/i }));
+    expect(screen.getByText("Delete Português profile?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete profile" }));
+    expect(onDeleteProfile).toHaveBeenCalledWith(sampleProfileRecords[1]);
+
+    progressSpy.mockRestore();
     translateSpy.mockRestore();
+  });
+});
+
+describe("GeneralCvView, useGeneralCvSession & ApplicationWorkspace multilingual flow", () => {
+  it("switches General CV to a saved Profile language and keeps header customization", () => {
+    const enDoc = buildGeneralCvDocument(sampleProfile);
+    const onSelectProfileLanguage = vi.fn();
+    const onSwitchHeadersLanguage = vi.fn();
+    const onOpenAddProfileLanguage = vi.fn();
+
+    render(
+      <GeneralCvView
+        profile={sampleProfile}
+        profiles={sampleProfileRecords}
+        document={enDoc}
+        isCustomized={false}
+        profileOutOfSync={false}
+        layoutId={DEFAULT_LAYOUT_ID}
+        pageSize="a4"
+        activeLanguageCode="en"
+        activeLanguageName="English"
+        onDocumentChange={vi.fn()}
+        onSelectProfileLanguage={onSelectProfileLanguage}
+        onSwitchHeadersLanguage={onSwitchHeadersLanguage}
+        onOpenAddProfileLanguage={onOpenAddProfileLanguage}
+        onResetToProfile={vi.fn()}
+        onLayoutChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onOpenProfile={vi.fn()}
+        onImportCv={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /CV language: English/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Português" }));
+    expect(onSelectProfileLanguage).toHaveBeenCalledWith("pt");
+
+    fireEvent.click(screen.getByRole("button", { name: /CV language: English/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Add language in Profile/i }));
+    expect(onOpenAddProfileLanguage).toHaveBeenCalledTimes(1);
+  });
+
+  it("auto-syncs uncustomized General CV from updated language Profile while preserving saved custom headers", async () => {
+    const customPtLabels = {
+      ...CV_LANGUAGE_PRESETS.find((p) => p.code === "pt")!.labels,
+      experience: "Percurso Profissional",
+    };
+    const savedPtGeneralCv: GeneralCvRecord = {
+      id: "gen-pt",
+      languageCode: "pt",
+      languageName: "Português",
+      isPrimary: true,
+      document: {
+        ...buildGeneralCvDocument(samplePtProfile),
+        language: "pt",
+        labels: customPtLabels,
+      },
+      layoutId: DEFAULT_LAYOUT_ID,
+      pageSize: "a4",
+      contentCustomized: false,
+      profileUpdatedAt: samplePtProfile.updatedAt,
+      createdAt: "2026-12-14T10:00:00Z",
+      updatedAt: "2026-12-14T10:00:00Z",
+    };
+
+    const { result, rerender } = renderHook(
+      ({ profiles }) =>
+        useGeneralCvSession({
+          profile: sampleProfile,
+          profiles,
+          defaultLayoutId: DEFAULT_LAYOUT_ID,
+          defaultPageSize: "a4",
+          savedGeneralCvs: [savedPtGeneralCv],
+          onNotify: vi.fn(),
+        }),
+      { initialProps: { profiles: sampleProfileRecords } }
+    );
+
+    expect(result.current.activeLanguageCode).toBe("pt");
+    expect(result.current.document.summary).toBe(samplePtProfile.summary);
+    expect(result.current.document.labels?.experience).toBe("Percurso Profissional");
+    expect(result.current.isCustomized).toBe(false);
+
+    // Edit Portuguese profile -> General CV updates automatically while preserving custom header!
+    const updatedPtRecords: ProfileRecord[] = [
+      sampleProfileRecords[0],
+      {
+        ...sampleProfileRecords[1],
+        updatedAt: "2026-12-15T10:00:00Z",
+        profile: {
+          ...samplePtProfile,
+          summary: "Novo resumo em português atualizado no Profile.",
+          updatedAt: "2026-12-15T10:00:00Z",
+        },
+      },
+    ];
+    rerender({ profiles: updatedPtRecords });
+
+    expect(result.current.document.summary).toBe(
+      "Novo resumo em português atualizado no Profile."
+    );
+    expect(result.current.document.labels?.experience).toBe("Percurso Profissional");
+    expect(result.current.profileOutOfSync).toBe(false);
   });
 
   it("lets users switch tailored application CV headers offline and marks Save CV changes dirty", () => {
@@ -347,98 +518,146 @@ describe("GeneralCvView & ApplicationWorkspace language menu and AI translation"
     ).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole("button", { name: "Save CV changes" })).toBeEnabled();
   });
+});
 
-  it("displays live translation progress, section pills, and streamed details while translating", async () => {
-    const enDoc = buildGeneralCvDocument(sampleProfile);
-    let emitProgress: ((evt: import("../types/domain").TranslationProgressEvent) => void) | null =
-      null;
-    let resolveTranslation: ((res: import("../types/domain").TranslatedCvResult) => void) | null =
-      null;
+describe("TailorModal target CV language selection", () => {
+  it("passes selected language profile code and saved General CV header translations when creating a tailored application", async () => {
+    const customPtLabels = {
+      ...CV_LANGUAGE_PRESETS.find((p) => p.code === "pt")!.labels,
+      experience: "Percurso Profissional",
+    };
+    const savedPtGeneralCv: GeneralCvRecord = {
+      id: "gen-pt",
+      languageCode: "pt",
+      languageName: "Português",
+      isPrimary: false,
+      document: {
+        ...buildGeneralCvDocument(samplePtProfile),
+        language: "pt",
+        labels: customPtLabels,
+      },
+      layoutId: DEFAULT_LAYOUT_ID,
+      pageSize: "a4",
+      contentCustomized: false,
+      createdAt: "2026-12-14T10:00:00Z",
+      updatedAt: "2026-12-14T10:00:00Z",
+    };
 
-    const progressSpy = vi
-      .spyOn(api, "onCvTranslationProgress")
-      .mockImplementation(async (handler) => {
-        emitProgress = handler;
-        return () => {
-          emitProgress = null;
-        };
-      });
-    const translateSpy = vi.spyOn(api, "translateCvDocument").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveTranslation = resolve;
-        })
-    );
+    const extractSpy = vi.spyOn(api, "extractJobDetails").mockResolvedValue({
+      url: "",
+      title: "Engenheira de Software",
+      company: "LusoTech",
+      location: "Lisboa",
+      employmentType: "Tempo inteiro",
+      description: "Desenvolvimento em TypeScript e React.",
+      requirements: ["TypeScript"],
+      responsibilities: ["Construir interfaces web"],
+      requiredSkills: [],
+      fetchedAt: "2026-12-30T00:00:00Z",
+    });
 
-    const onCreate = vi.fn();
+    const createdRecord: ApplicationRecord = {
+      id: "app-pt-1",
+      job: {
+        url: "",
+        title: "Engenheira de Software",
+        company: "LusoTech",
+        location: "Lisboa",
+        employmentType: "Tempo inteiro",
+        description: "Desenvolvimento em TypeScript e React.",
+        requirements: ["TypeScript"],
+        responsibilities: ["Construir interfaces web"],
+        fetchedAt: "2026-12-30T00:00:00Z",
+      },
+      tailoredCv: {
+        ...buildGeneralCvDocument(samplePtProfile),
+        language: "pt",
+        labels: customPtLabels,
+      },
+      layoutId: DEFAULT_LAYOUT_ID,
+      groundingReport: {
+        matchedStrengths: [],
+        missingRequirements: [],
+        integrityNotes: [],
+        verifiedSourceCount: 1,
+      },
+      status: "draft",
+      appliedDate: "2026-12-30",
+      notes: "",
+      providerUsed: "Offline",
+      createdAt: "2026-12-30T00:00:00Z",
+      updatedAt: "2026-12-30T00:00:00Z",
+    };
+
+    const createSpy = vi
+      .spyOn(api, "createTailoredApplication")
+      .mockResolvedValue(createdRecord);
+    const onCreated = vi.fn();
+
     render(
-      <GeneralCvView
+      <TailorModal
+        open={true}
         profile={sampleProfile}
-        document={enDoc}
-        isCustomized={false}
-        profileOutOfSync={false}
-        layoutId={DEFAULT_LAYOUT_ID}
-        pageSize="a4"
-        activeProviderId="openai"
-        providers={[openAiProvider]}
-        providerConfigs={{ openai: { model: "gpt-4o-mini", baseUrl: null } }}
-        keyStatuses={[
-          { providerId: "openai", configured: true, storageBackend: "OS Keyring" },
-        ]}
+        profiles={sampleProfileRecords}
+        savedGeneralCvs={[savedPtGeneralCv]}
+        activeProviderId="local-extractive"
+        defaultLayoutId={DEFAULT_LAYOUT_ID}
+        providers={[offlineProvider]}
+        providerConfigs={{}}
+        keyStatuses={[]}
         oauthStatuses={[]}
-        onDocumentChange={vi.fn()}
-        onCreateLanguageVersion={onCreate}
-        onResetToProfile={vi.fn()}
-        onLayoutChange={vi.fn()}
-        onPageSizeChange={vi.fn()}
-        onOpenProfile={vi.fn()}
-        onImportCv={vi.fn()}
-        onNotify={vi.fn()}
+        profileReady={true}
+        onClose={vi.fn()}
+        onSaveProfile={vi.fn().mockResolvedValue(undefined)}
+        onGoToProfile={vi.fn()}
+        onAddProfileLanguage={vi.fn()}
+        onGoToSettings={vi.fn()}
+        onOpenOAuthManageUsage={vi.fn().mockResolvedValue(undefined)}
+        onCreated={onCreated}
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /CV language: English/i }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Add another language CV/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Translate with AI/i }));
+    // Select Português as CV language
+    const langTrigger = document.getElementById("tailor-language-select")!;
+    fireEvent.click(langTrigger);
+    fireEvent.click(screen.getByRole("option", { name: /Português/i }));
 
-    expect(screen.getByRole("progressbar")).toBeInTheDocument();
-    expect(screen.getByText(/Preparing CV sections/i)).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(emitProgress).not.toBeNull();
-    });
-
-    const { act } = await import("@testing-library/react");
-    act(() => {
-      emitProgress?.({
-        stage: "translating",
-        message: "Translating work experience…",
-        detail: "OpenAI (gpt-4o-mini) · 1.4k chars received",
-        percent: 64,
-        completedSections: ["Headers", "Summary"],
-      });
-    });
-
-    expect(screen.getByText("Translating work experience…")).toBeInTheDocument();
     expect(
-      screen.getByText("OpenAI (gpt-4o-mini) · 1.4k chars received")
+      screen.getByText(
+        /Loads your Português profile and applies your saved General CV headers/i
+      )
     ).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "64");
-    expect(screen.getByText("✓ Headers")).toBeInTheDocument();
-    expect(screen.getByText("✓ Summary")).toBeInTheDocument();
 
-    act(() => {
-      resolveTranslation?.({
-        document: { ...enDoc, language: "pt" },
-        providerUsed: "OpenAI (gpt-4o-mini)",
-      });
+    // Paste job description and continue
+    fireEvent.click(
+      screen.getByRole("button", { name: /Paste job description/i })
+    );
+    fireEvent.change(screen.getByLabelText("Job description text"), {
+      target: {
+        value:
+          "Vaga para Engenheira de Software em Lisboa com experiência em TypeScript e React.",
+      },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() => {
-      expect(onCreate).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Generate tailored CV" })).toBeInTheDocument();
     });
 
-    progressSpy.mockRestore();
-    translateSpy.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Generate tailored CV" }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Engenheira de Software" }),
+        DEFAULT_LAYOUT_ID,
+        "local-extractive",
+        "pt",
+        customPtLabels
+      );
+      expect(onCreated).toHaveBeenCalledWith(createdRecord);
+    });
+
+    extractSpy.mockRestore();
+    createSpy.mockRestore();
   });
 });

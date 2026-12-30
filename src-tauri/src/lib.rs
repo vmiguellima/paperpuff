@@ -63,6 +63,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::profile::get_profile,
             commands::profile::save_profile,
+            commands::profile::list_profiles,
+            commands::profile::save_profile_version,
+            commands::profile::delete_profile_version,
+            commands::profile::translate_profile,
             commands::profile::parse_cv_file_path,
             commands::profile::parse_cv_file_bytes,
             commands::profile::extract_profile_from_cv_text,

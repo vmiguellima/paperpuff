@@ -1,18 +1,34 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import {
   IconClipboard,
   IconDownload,
   IconSparkles,
   IconUpload,
 } from "../../components/Icons";
-import type { UserProfile } from "../../types/domain";
+import type {
+  ApiKeyStatus,
+  CvLabels,
+  OAuthAccountStatus,
+  ProfileRecord,
+  ProviderConfig,
+  ProviderMetadata,
+  UserProfile,
+} from "../../types/domain";
 import { hasExportableProfileContent } from "../cv/cvDocumentBuilder";
+import { getDisplayLanguageName } from "../cv/cvLanguages";
 import { ContactSection } from "./ContactSection";
 import { CustomSectionsSection } from "./CustomSectionsSection";
 import { EducationSection } from "./EducationSection";
 import { ExperienceSection } from "./ExperienceSection";
 import type { ImportInitialTab } from "./ImportProfileModal";
 import { LanguagesSection } from "./LanguagesSection";
+import { ProfileLanguageMenu } from "./ProfileLanguageMenu";
+import {
+  ProfileLanguageModal,
+  type ProfileLanguageModalMode,
+  type ProfileLanguageModalResult,
+} from "./ProfileLanguageModal";
 import { hasAnyProfileData } from "./profileMerge";
 import { SkillsSection } from "./SkillsSection";
 
@@ -26,27 +42,90 @@ type ProfileTab =
 
 interface ProfileViewProps {
   profile: UserProfile;
+  profiles?: ProfileRecord[];
+  activeProfileId?: string | null;
+  activeLanguageCode?: string;
+  activeLanguageName?: string;
   saving: boolean;
+  activeProviderId?: string;
+  providers?: ProviderMetadata[];
+  providerConfigs?: Record<string, ProviderConfig>;
+  keyStatuses?: ApiKeyStatus[];
+  oauthStatuses?: OAuthAccountStatus[];
+  openAddLanguageRequest?: number;
   onSave: (profile: UserProfile) => Promise<void>;
+  onSelectProfile?: (id: string) => void;
+  onCreateLanguageProfile?: (params: {
+    profile: UserProfile;
+    languageCode: string;
+    languageName: string;
+    suggestedLabels?: CvLabels | null;
+    action: "ai" | "copy" | "blank";
+    providerUsed?: string;
+  }) => Promise<void> | void;
+  onTranslateCurrentProfile?: (params: {
+    profile: UserProfile;
+    languageCode: string;
+    languageName: string;
+    suggestedLabels?: CvLabels | null;
+    providerUsed?: string;
+  }) => Promise<void> | void;
+  onChangeProfileLanguageLabel?: (
+    languageCode: string,
+    languageName: string
+  ) => Promise<void> | void;
+  onSetPrimaryProfile?: (id: string) => Promise<void> | void;
+  onDeleteProfile?: (record: ProfileRecord) => Promise<void> | void;
   onOpenImport: (initialTab: ImportInitialTab) => void;
-  onOpenGeneralCv?: () => void;
+  onOpenGeneralCv?: (languageCode?: string) => void;
+  onGoToSettings?: () => void;
 }
 
 export function ProfileView({
   profile,
+  profiles = [],
+  activeProfileId = null,
+  activeLanguageCode = "en",
+  activeLanguageName,
   saving,
+  activeProviderId,
+  providers = [],
+  providerConfigs = {},
+  keyStatuses = [],
+  oauthStatuses = [],
+  openAddLanguageRequest = 0,
   onSave,
+  onSelectProfile,
+  onCreateLanguageProfile,
+  onTranslateCurrentProfile,
+  onChangeProfileLanguageLabel,
+  onSetPrimaryProfile,
+  onDeleteProfile,
   onOpenImport,
   onOpenGeneralCv,
+  onGoToSettings,
 }: ProfileViewProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
   const [activeTab, setActiveTab] = useState<ProfileTab>("contact");
   const [dirty, setDirty] = useState(false);
+  const [languageModalMode, setLanguageModalMode] =
+    useState<ProfileLanguageModalMode | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProfileRecord | null>(null);
+
+  const effectiveLangCode = activeLanguageCode || "en";
+  const effectiveLangName =
+    activeLanguageName?.trim() || getDisplayLanguageName(effectiveLangCode);
 
   useEffect(() => {
     setDraft(profile);
     setDirty(false);
-  }, [profile]);
+  }, [profile, activeProfileId]);
+
+  useEffect(() => {
+    if (openAddLanguageRequest > 0) {
+      setLanguageModalMode("add-language");
+    }
+  }, [openAddLanguageRequest]);
 
   const updateDraft = (updater: (prev: UserProfile) => UserProfile) => {
     setDraft((prev) => updater(prev));
@@ -58,6 +137,18 @@ export function ProfileView({
     setDirty(false);
   };
 
+  const handleSelectProfile = async (id: string) => {
+    if (!onSelectProfile || id === activeProfileId) return;
+    if (dirty) {
+      try {
+        await handleSave();
+      } catch {
+        return;
+      }
+    }
+    onSelectProfile(id);
+  };
+
   const handleExportGeneralCv = async () => {
     if (!onOpenGeneralCv) return;
     if (dirty) {
@@ -67,12 +158,59 @@ export function ProfileView({
         return;
       }
     }
-    onOpenGeneralCv();
+    onOpenGeneralCv(effectiveLangCode);
+  };
+
+  const handleOpenLanguageModal = async (mode: ProfileLanguageModalMode) => {
+    if (dirty) {
+      try {
+        await handleSave();
+      } catch {
+        return;
+      }
+    }
+    setLanguageModalMode(mode);
+  };
+
+  const handleLanguageModalComplete = async (result: ProfileLanguageModalResult) => {
+    if (result.action === "retag" && onChangeProfileLanguageLabel) {
+      await onChangeProfileLanguageLabel(result.languageCode, result.languageName);
+    } else if (languageModalMode === "add-language" && onCreateLanguageProfile) {
+      await onCreateLanguageProfile({
+        profile: result.profile,
+        languageCode: result.languageCode,
+        languageName: result.languageName,
+        suggestedLabels: result.suggestedLabels,
+        action: result.action === "retag" ? "copy" : result.action,
+        providerUsed: result.providerUsed,
+      });
+    } else if (onTranslateCurrentProfile) {
+      await onTranslateCurrentProfile({
+        profile: result.profile,
+        languageCode: result.languageCode,
+        languageName: result.languageName,
+        suggestedLabels: result.suggestedLabels,
+        providerUsed: result.providerUsed,
+      });
+    } else {
+      await onSave(result.profile);
+    }
+  };
+
+  const handleConfirmDeleteProfile = async () => {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (target && onDeleteProfile) {
+      await onDeleteProfile(target);
+    }
   };
 
   const isEmpty = !hasAnyProfileData(draft);
   const canExportGeneralCv = hasExportableProfileContent(draft);
   const customSections = draft.customSections ?? [];
+  const showLanguageMenu = Boolean(
+    onCreateLanguageProfile || onSelectProfile || profiles.length > 0
+  );
 
   const tabs: { id: ProfileTab; label: string; count?: number }[] = [
     { id: "contact", label: "Contact & Summary" },
@@ -94,6 +232,49 @@ export function ProfileView({
         </div>
         <div className="page-header-actions">
           {dirty && <span className="text-muted">Unsaved changes</span>}
+          {showLanguageMenu && (
+            <ProfileLanguageMenu
+              currentLanguageCode={effectiveLangCode}
+              currentLanguageName={effectiveLangName}
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              canTranslate={!isEmpty}
+              onSelectProfile={(id) => {
+                void handleSelectProfile(id);
+              }}
+              onSetPrimaryProfile={
+                onSetPrimaryProfile
+                  ? (id) => {
+                      void onSetPrimaryProfile(id);
+                    }
+                  : undefined
+              }
+              onDeleteProfile={
+                onDeleteProfile ? (record) => setDeleteTarget(record) : undefined
+              }
+              onOpenAddLanguage={
+                onCreateLanguageProfile
+                  ? () => {
+                      void handleOpenLanguageModal("add-language");
+                    }
+                  : undefined
+              }
+              onOpenTranslateModal={
+                onTranslateCurrentProfile
+                  ? () => {
+                      void handleOpenLanguageModal("translate-current");
+                    }
+                  : undefined
+              }
+              onOpenChangeLabelModal={
+                onChangeProfileLanguageLabel
+                  ? () => {
+                      void handleOpenLanguageModal("change-label");
+                    }
+                  : undefined
+              }
+            />
+          )}
           <button
             type="button"
             id="import-cv-btn"
@@ -157,7 +338,11 @@ export function ProfileView({
               <div className="prefill-hero-head">
                 <div>
                   <div className="prefill-hero-title">
-                    <h2>Skip typing - prefill from an existing CV</h2>
+                    <h2>
+                      {profiles.length > 1
+                        ? `Prefill your ${effectiveLangName} profile from a CV`
+                        : "Skip typing - prefill from an existing CV"}
+                    </h2>
                     <span className="prefill-hero-badge">
                       <IconSparkles size={12} />
                       Fast setup
@@ -249,6 +434,41 @@ export function ProfileView({
           )}
         </div>
       </div>
+
+      <ProfileLanguageModal
+        open={languageModalMode !== null}
+        mode={languageModalMode ?? "add-language"}
+        sourceProfile={draft}
+        currentLanguageCode={effectiveLangCode}
+        currentLanguageName={effectiveLangName}
+        existingLanguageCodes={profiles.map((p) => p.languageCode)}
+        activeProviderId={activeProviderId}
+        providers={providers}
+        providerConfigs={providerConfigs}
+        keyStatuses={keyStatuses}
+        oauthStatuses={oauthStatuses}
+        onClose={() => setLanguageModalMode(null)}
+        onGoToSettings={onGoToSettings}
+        onComplete={handleLanguageModalComplete}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={
+          deleteTarget
+            ? `Delete ${deleteTarget.languageName} profile?`
+            : "Delete profile?"
+        }
+        message={
+          deleteTarget
+            ? `This permanently removes your ${deleteTarget.languageName} profile and its paired ${deleteTarget.languageName} General CV from this device. Existing tailored applications will not be affected.`
+            : "This permanently removes this language profile from your device."
+        }
+        confirmLabel="Delete profile"
+        danger
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteProfile}
+      />
     </>
   );
 }

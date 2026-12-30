@@ -1,10 +1,13 @@
+use std::collections::HashMap;
+
 use chrono::Utc;
 use uuid::Uuid;
 
 use crate::ai::grounding::ground_translated_cv;
 use crate::ai::provider::CvTranslationInput;
 use crate::domain::cv::{
-    CvDocument, CvLabels, GeneralCvInput, GeneralCvRecord, TranslatedCvResult, DEFAULT_LAYOUT_ID,
+    normalize_language_code, CvDocument, CvLabels, GeneralCvInput, GeneralCvRecord,
+    TranslatedCvResult, DEFAULT_LAYOUT_ID,
 };
 use crate::error::{AppError, AppResult};
 use crate::services::settings_service::resolve_provider_runtime_config;
@@ -13,6 +16,18 @@ use crate::services::AppServices;
 /// Lists all stored General CV versions (primary first, then most recently updated).
 pub fn list_general_cvs(services: &AppServices) -> AppResult<Vec<GeneralCvRecord>> {
     services.storage.list_general_cvs()
+}
+
+/// Finds a stored General CV record matching a normalized language code (case-insensitive).
+pub fn find_general_cv_by_language(
+    services: &AppServices,
+    language_code: &str,
+) -> AppResult<Option<GeneralCvRecord>> {
+    let target = normalize_language_code(language_code, language_code);
+    let list = services.storage.list_general_cvs()?;
+    Ok(list
+        .into_iter()
+        .find(|r| normalize_language_code(&r.language_code, &r.language_name) == target))
 }
 
 /// Creates or updates a stored General CV version encrypted at rest.
@@ -41,7 +56,13 @@ pub fn save_general_cv(
         .as_deref()
         .map(str::trim)
         .filter(|id| !id.is_empty())
-        .and_then(|id| existing_list.iter().find(|r| r.id == id).cloned());
+        .and_then(|id| existing_list.iter().find(|r| r.id == id).cloned())
+        .or_else(|| {
+            existing_list
+                .iter()
+                .find(|r| normalize_language_code(&r.language_code, &r.language_name) == language_code)
+                .cloned()
+        });
 
     let id = existing_record
         .as_ref()
@@ -82,6 +103,11 @@ pub fn save_general_cv(
         document.language = Some(language_code.clone());
     }
 
+    let profile_updated_at = input
+        .profile_updated_at
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| existing_record.as_ref().and_then(|r| r.profile_updated_at.clone()));
+
     let record = GeneralCvRecord {
         id,
         language_code,
@@ -90,6 +116,8 @@ pub fn save_general_cv(
         document,
         layout_id,
         page_size: input.page_size,
+        content_customized: input.content_customized,
+        profile_updated_at,
         created_at,
         updated_at: now,
     };
@@ -183,6 +211,9 @@ pub async fn translate_cv_document(
         target_language: target_name.clone(),
         target_language_code: normalized_code.clone(),
         suggested_labels: suggested_labels.clone(),
+        experience_summaries: HashMap::new(),
+        custom_item_summaries: HashMap::new(),
+        skill_proficiencies: HashMap::new(),
         on_progress: on_progress.clone(),
     };
 
@@ -233,33 +264,6 @@ pub async fn translate_cv_document(
     })
 }
 
-fn normalize_language_code(raw_code: &str, fallback_name: &str) -> String {
-    let source = if raw_code.trim().is_empty() {
-        fallback_name
-    } else {
-        raw_code
-    };
-    let slug: String = source
-        .trim()
-        .to_ascii_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    let compact: String = slug
-        .split('-')
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
-        .chars()
-        .take(24)
-        .collect();
-    if compact.is_empty() {
-        "custom".to_string()
-    } else {
-        compact
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -308,6 +312,8 @@ mod tests {
                 },
                 layout_id: DEFAULT_LAYOUT_ID.into(),
                 page_size: PageSize::A4,
+                content_customized: false,
+                profile_updated_at: None,
             },
         )
         .unwrap();
@@ -336,6 +342,8 @@ mod tests {
                 },
                 layout_id: DEFAULT_LAYOUT_ID.into(),
                 page_size: PageSize::A4,
+                content_customized: true,
+                profile_updated_at: Some("2026-12-13T10:00:00Z".into()),
             },
         )
         .unwrap();

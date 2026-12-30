@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CvDocument,
+  CvLabels,
   GeneralCvInput,
   GeneralCvRecord,
   PageSize,
+  ProfileRecord,
   UserProfile,
 } from "../../types/domain";
 import {
@@ -12,12 +14,14 @@ import {
 } from "../cv/cvDocumentBuilder";
 import {
   applyLanguagePresetToDocument,
+  findLanguagePreset,
   getDisplayLanguageName,
   getLanguageCode,
 } from "../cv/cvLanguages";
 
 interface UseGeneralCvSessionOptions {
   profile: UserProfile;
+  profiles?: ProfileRecord[];
   defaultLayoutId: string;
   defaultPageSize: PageSize;
   savedGeneralCvs?: GeneralCvRecord[];
@@ -26,15 +30,34 @@ interface UseGeneralCvSessionOptions {
   onNotify: (message: string, tone?: "info" | "error") => void;
 }
 
+function normalizeCode(code?: string | null): string {
+  return getLanguageCode(code).toLowerCase();
+}
+
+function hasOnlyHeaderOrLanguageChanged(prev: CvDocument, next: CvDocument): boolean {
+  return (
+    prev.targetRole === next.targetRole &&
+    prev.summary === next.summary &&
+    prev.contact === next.contact &&
+    prev.experiences === next.experiences &&
+    prev.education === next.education &&
+    prev.skills === next.skills &&
+    prev.languages === next.languages &&
+    prev.customSections === next.customSections
+  );
+}
+
 /**
  * Manages the General CV workspace session:
- * - Multi-language stored General CVs persisted encrypted on device
- * - Seamless fallback to live Profile mirror when no General CV is stored yet
- * - Debounced auto-save on edits and immediate save on language creation/translation
- * - Non-destructive local curation, profile sync tracking, and layout/page-size overrides
+ * - Connects directly to your saved multi-language Profiles as the factual source of truth
+ * - Persists selected General CV language, section header translations (CvLabels), layout,
+ *   page size, and optional local General CV tweaks encrypted on device
+ * - Auto-reflects Profile updates when General CV body content hasn't been customized locally,
+ *   and offers per-language non-destructive sync when local General CV tweaks exist
  */
 export function useGeneralCvSession({
   profile,
+  profiles = [],
   defaultLayoutId,
   defaultPageSize,
   savedGeneralCvs = [],
@@ -43,37 +66,65 @@ export function useGeneralCvSession({
   onNotify,
 }: UseGeneralCvSessionOptions) {
   const [profileRevision, setProfileRevision] = useState(0);
-  const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
+  const [activeLanguageCode, setActiveLanguageCode] = useState<string | null>(null);
   const [draft, setDraft] = useState<CvDocument | null>(null);
+  const [draftContentCustomized, setDraftContentCustomized] = useState(false);
   const [syncedRevision, setSyncedRevision] = useState(0);
   const [layoutId, setLayoutId] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState<PageSize | null>(null);
   const [saving, setSaving] = useState(false);
 
   const saveTimerRef = useRef<number | null>(null);
-  const initializedFromSavedRef = useRef(false);
+  const initializedRef = useRef(false);
 
-  const activeSavedVersion = useMemo(
-    () =>
-      activeVersionId
-        ? savedGeneralCvs.find((v) => v.id === activeVersionId) ?? null
-        : null,
-    [savedGeneralCvs, activeVersionId]
+  const primaryProfileRecord = useMemo(
+    () => profiles.find((p) => p.isPrimary) ?? profiles[0] ?? null,
+    [profiles]
   );
 
-  // When persisted General CVs load at startup, automatically select the primary version.
+  // Initialize active language once saved General CVs or Profiles load.
   useEffect(() => {
-    if (!initializedFromSavedRef.current && savedGeneralCvs.length > 0) {
-      initializedFromSavedRef.current = true;
-      const primary =
+    if (initializedRef.current) return;
+    if (savedGeneralCvs.length > 0) {
+      initializedRef.current = true;
+      const primaryGen =
         savedGeneralCvs.find((v) => v.isPrimary) ?? savedGeneralCvs[0];
-      setActiveVersionId(primary.id);
-      setDraft(primary.document);
-      setLayoutId(primary.layoutId);
-      setPageSize(primary.pageSize);
+      const genCode = normalizeCode(primaryGen.languageCode);
+      const matchingProfile =
+        profiles.length === 0 ||
+        profiles.some((p) => normalizeCode(p.languageCode) === genCode);
+      if (matchingProfile) {
+        setActiveLanguageCode(genCode);
+        setLayoutId(primaryGen.layoutId);
+        setPageSize(primaryGen.pageSize);
+        if (primaryGen.contentCustomized) {
+          setDraft(primaryGen.document);
+          setDraftContentCustomized(true);
+        }
+        setSyncedRevision(profileRevision);
+      } else if (primaryProfileRecord) {
+        setActiveLanguageCode(normalizeCode(primaryProfileRecord.languageCode));
+        setSyncedRevision(profileRevision);
+      }
+    } else if (primaryProfileRecord) {
+      initializedRef.current = true;
+      setActiveLanguageCode(normalizeCode(primaryProfileRecord.languageCode));
       setSyncedRevision(profileRevision);
     }
-  }, [savedGeneralCvs, profileRevision]);
+  }, [savedGeneralCvs, profiles, primaryProfileRecord, profileRevision]);
+
+  // If the active language profile was deleted or renamed, fall back cleanly to primary profile.
+  useEffect(() => {
+    if (!activeLanguageCode || profiles.length === 0) return;
+    const stillExists = profiles.some(
+      (p) => normalizeCode(p.languageCode) === activeLanguageCode
+    );
+    if (!stillExists && primaryProfileRecord) {
+      setActiveLanguageCode(normalizeCode(primaryProfileRecord.languageCode));
+      setDraft(null);
+      setDraftContentCustomized(false);
+    }
+  }, [activeLanguageCode, profiles, primaryProfileRecord]);
 
   // Cleanup any pending debounce timer on unmount.
   useEffect(() => {
@@ -84,20 +135,79 @@ export function useGeneralCvSession({
     };
   }, []);
 
-  const baseDocument = useMemo(() => buildGeneralCvDocument(profile), [profile]);
-  const document = draft ?? activeSavedVersion?.document ?? baseDocument;
-  const isCustomized = draft !== null || activeSavedVersion !== null;
-  const profileOutOfSync = isCustomized && syncedRevision !== profileRevision;
+  const effectiveLanguageCode =
+    activeLanguageCode ??
+    (primaryProfileRecord ? normalizeCode(primaryProfileRecord.languageCode) : "en");
+
+  const activeProfileRecord = useMemo(
+    () =>
+      profiles.find(
+        (p) => normalizeCode(p.languageCode) === effectiveLanguageCode
+      ) ?? primaryProfileRecord,
+    [profiles, effectiveLanguageCode, primaryProfileRecord]
+  );
+
+  const sourceProfile = activeProfileRecord?.profile ?? profile;
+
+  const activeSavedVersion = useMemo(
+    () =>
+      savedGeneralCvs.find(
+        (v) => normalizeCode(v.languageCode) === effectiveLanguageCode
+      ) ?? null,
+    [savedGeneralCvs, effectiveLanguageCode]
+  );
+
+  const activeLanguageName =
+    activeProfileRecord?.languageName ??
+    activeSavedVersion?.languageName ??
+    getDisplayLanguageName(effectiveLanguageCode);
+
+  const baseDocument = useMemo(() => {
+    const built = buildGeneralCvDocument(sourceProfile);
+    const presetLabels = findLanguagePreset(effectiveLanguageCode)?.labels ?? null;
+    const labels: CvLabels | null =
+      activeSavedVersion?.document.labels ?? presetLabels;
+    return {
+      ...built,
+      language: effectiveLanguageCode,
+      labels,
+    };
+  }, [sourceProfile, effectiveLanguageCode, activeSavedVersion?.document.labels]);
+
+  const isCustomized =
+    draftContentCustomized || Boolean(activeSavedVersion?.contentCustomized);
+
+  const document: CvDocument = useMemo(() => {
+    if (draft !== null) {
+      return draft;
+    }
+    if (activeSavedVersion?.contentCustomized) {
+      return activeSavedVersion.document;
+    }
+    return baseDocument;
+  }, [draft, activeSavedVersion, baseDocument]);
+
+  const profileOutOfSync = useMemo(() => {
+    if (!isCustomized) return false;
+    const savedStamp = activeSavedVersion?.profileUpdatedAt;
+    const currentStamp = activeProfileRecord?.updatedAt || sourceProfile.updatedAt;
+    if (savedStamp && currentStamp) {
+      return savedStamp !== currentStamp;
+    }
+    return syncedRevision !== profileRevision;
+  }, [
+    isCustomized,
+    activeSavedVersion?.profileUpdatedAt,
+    activeProfileRecord?.updatedAt,
+    sourceProfile.updatedAt,
+    syncedRevision,
+    profileRevision,
+  ]);
+
   const effectiveLayoutId =
     layoutId ?? activeSavedVersion?.layoutId ?? defaultLayoutId;
   const effectivePageSize =
     pageSize ?? activeSavedVersion?.pageSize ?? defaultPageSize;
-
-  const activeLanguageCode =
-    activeSavedVersion?.languageCode ?? getLanguageCode(document.language);
-  const activeLanguageName =
-    activeSavedVersion?.languageName ??
-    getDisplayLanguageName(document.language);
 
   const persistVersion = useCallback(
     async (
@@ -109,24 +219,39 @@ export function useGeneralCvSession({
         languageCode?: string;
         languageName?: string;
         isPrimary?: boolean;
+        contentCustomized?: boolean;
+        profileUpdatedAt?: string | null;
       }
     ): Promise<GeneralCvRecord | null> => {
       if (!onSaveGeneralCv) return null;
+      const targetCode = normalizeCode(
+        overrides?.languageCode ?? effectiveLanguageCode
+      );
+      const matchedSaved = savedGeneralCvs.find(
+        (v) => normalizeCode(v.languageCode) === targetCode
+      );
+      const matchedProfile = profiles.find(
+        (p) => normalizeCode(p.languageCode) === targetCode
+      );
       const targetId =
-        overrides?.id !== undefined
-          ? overrides.id
-          : (activeSavedVersion?.id ?? null);
-      const targetCode =
-        overrides?.languageCode ??
-        activeSavedVersion?.languageCode ??
-        getLanguageCode(nextDoc.language);
+        overrides?.id !== undefined ? overrides.id : (matchedSaved?.id ?? null);
       const targetName =
         overrides?.languageName ??
-        activeSavedVersion?.languageName ??
-        getDisplayLanguageName(nextDoc.language);
+        matchedProfile?.languageName ??
+        matchedSaved?.languageName ??
+        getDisplayLanguageName(targetCode);
       const isPrimary =
         overrides?.isPrimary ??
-        (activeSavedVersion ? activeSavedVersion.isPrimary : savedGeneralCvs.length === 0);
+        (matchedSaved ? matchedSaved.isPrimary : savedGeneralCvs.length === 0);
+      const contentCustomized =
+        overrides?.contentCustomized ??
+        (draftContentCustomized || Boolean(matchedSaved?.contentCustomized));
+      const profileUpdatedAt =
+        overrides?.profileUpdatedAt !== undefined
+          ? overrides.profileUpdatedAt
+          : (matchedSaved?.profileUpdatedAt ??
+            matchedProfile?.updatedAt ??
+            (sourceProfile.updatedAt || null));
 
       setSaving(true);
       try {
@@ -141,18 +266,25 @@ export function useGeneralCvSession({
           },
           layoutId: nextLayoutId,
           pageSize: nextPageSize,
+          contentCustomized,
+          profileUpdatedAt,
         });
-        initializedFromSavedRef.current = true;
-        setActiveVersionId(saved.id);
+        initializedRef.current = true;
         return saved;
       } catch {
-        // Error notification is handled by onSaveGeneralCv in App.
         return null;
       } finally {
         setSaving(false);
       }
     },
-    [onSaveGeneralCv, activeSavedVersion, savedGeneralCvs.length]
+    [
+      onSaveGeneralCv,
+      effectiveLanguageCode,
+      savedGeneralCvs,
+      profiles,
+      draftContentCustomized,
+      sourceProfile.updatedAt,
+    ]
   );
 
   const scheduleAutoSave = useCallback(
@@ -165,6 +297,8 @@ export function useGeneralCvSession({
         languageCode?: string;
         languageName?: string;
         isPrimary?: boolean;
+        contentCustomized?: boolean;
+        profileUpdatedAt?: string | null;
       }
     ) => {
       if (!onSaveGeneralCv) return;
@@ -181,164 +315,169 @@ export function useGeneralCvSession({
 
   const handleDocumentChange = useCallback(
     (next: CvDocument) => {
-      if (draft === null) {
+      const onlyHeadersChanged = hasOnlyHeaderOrLanguageChanged(document, next);
+      const nextContentCustomized = onlyHeadersChanged ? isCustomized : true;
+      const profileStamp =
+        activeProfileRecord?.updatedAt || sourceProfile.updatedAt || null;
+
+      if (!onlyHeadersChanged && !draftContentCustomized) {
         setSyncedRevision(profileRevision);
       }
       setDraft(next);
-      scheduleAutoSave(next, effectiveLayoutId, effectivePageSize);
+      setDraftContentCustomized(nextContentCustomized);
+      scheduleAutoSave(next, effectiveLayoutId, effectivePageSize, {
+        contentCustomized: nextContentCustomized,
+        profileUpdatedAt: nextContentCustomized
+          ? (activeSavedVersion?.profileUpdatedAt ?? profileStamp)
+          : profileStamp,
+      });
     },
-    [draft, profileRevision, effectiveLayoutId, effectivePageSize, scheduleAutoSave]
+    [
+      document,
+      isCustomized,
+      activeProfileRecord?.updatedAt,
+      sourceProfile.updatedAt,
+      draftContentCustomized,
+      profileRevision,
+      effectiveLayoutId,
+      effectivePageSize,
+      activeSavedVersion?.profileUpdatedAt,
+      scheduleAutoSave,
+    ]
   );
 
   const handleLayoutChange = useCallback(
     (nextLayoutId: string) => {
       setLayoutId(nextLayoutId);
-      if (draft !== null || activeSavedVersion !== null) {
-        scheduleAutoSave(document, nextLayoutId, effectivePageSize);
-      }
+      scheduleAutoSave(document, nextLayoutId, effectivePageSize, {
+        contentCustomized: isCustomized,
+      });
     },
-    [draft, activeSavedVersion, document, effectivePageSize, scheduleAutoSave]
+    [document, effectivePageSize, isCustomized, scheduleAutoSave]
   );
 
   const handlePageSizeChange = useCallback(
     (nextPageSize: PageSize) => {
       setPageSize(nextPageSize);
-      if (draft !== null || activeSavedVersion !== null) {
-        scheduleAutoSave(document, effectiveLayoutId, nextPageSize);
-      }
+      scheduleAutoSave(document, effectiveLayoutId, nextPageSize, {
+        contentCustomized: isCustomized,
+      });
     },
-    [draft, activeSavedVersion, document, effectiveLayoutId, scheduleAutoSave]
+    [document, effectiveLayoutId, isCustomized, scheduleAutoSave]
   );
 
+  /**
+   * Switches General CV to another saved Profile language, loading its saved General CV
+   * headers/layout (and any local tweaks) or building cleanly from that language Profile,
+   * and persists it as the active General CV language.
+   */
+  const handleSelectProfileLanguage = useCallback(
+    async (languageCode: string, silent = false) => {
+      const targetCode = normalizeCode(languageCode);
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        await persistVersion(document, effectiveLayoutId, effectivePageSize);
+      }
+
+      const targetProfileRec = profiles.find(
+        (p) => normalizeCode(p.languageCode) === targetCode
+      );
+      const targetSaved = savedGeneralCvs.find(
+        (v) => normalizeCode(v.languageCode) === targetCode
+      );
+      const targetName =
+        targetProfileRec?.languageName ??
+        targetSaved?.languageName ??
+        getDisplayLanguageName(targetCode);
+
+      const nextLayout = targetSaved?.layoutId ?? effectiveLayoutId;
+      const nextPage = targetSaved?.pageSize ?? effectivePageSize;
+      const nextCustomized = Boolean(targetSaved?.contentCustomized);
+
+      const nextDoc: CvDocument =
+        targetSaved && nextCustomized
+          ? targetSaved.document
+          : {
+              ...buildGeneralCvDocument(targetProfileRec?.profile ?? profile),
+              language: targetCode,
+              labels:
+                targetSaved?.document.labels ??
+                findLanguagePreset(targetCode)?.labels ??
+                null,
+            };
+
+      initializedRef.current = true;
+      setActiveLanguageCode(targetCode);
+      setLayoutId(nextLayout);
+      setPageSize(nextPage);
+      setDraft(nextCustomized ? nextDoc : null);
+      setDraftContentCustomized(nextCustomized);
+      setSyncedRevision(profileRevision);
+
+      await persistVersion(nextDoc, nextLayout, nextPage, {
+        id: targetSaved?.id ?? null,
+        languageCode: targetCode,
+        languageName: targetName,
+        isPrimary: true,
+        contentCustomized: nextCustomized,
+        profileUpdatedAt:
+          targetSaved?.profileUpdatedAt ??
+          targetProfileRec?.updatedAt ??
+          null,
+      });
+
+      if (!silent) {
+        onNotify(`General CV switched to ${targetName}.`);
+      }
+    },
+    [
+      document,
+      effectiveLayoutId,
+      effectivePageSize,
+      persistVersion,
+      profiles,
+      savedGeneralCvs,
+      profile,
+      profileRevision,
+      onNotify,
+    ]
+  );
+
+  /**
+   * Switches only the section headers & Present date label of the current General CV
+   * to a language preset (offline), without disconnecting from the active Profile language.
+   */
   const handleSwitchHeadersLanguage = useCallback(
-    async (languageCode: string, languageName: string) => {
+    async (presetCode: string, presetName: string) => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      const nextDoc = applyLanguagePresetToDocument(document, languageCode);
+      const preset = findLanguagePreset(presetCode);
+      const nextDoc: CvDocument = preset
+        ? {
+            ...document,
+            language: effectiveLanguageCode,
+            labels: { ...preset.labels },
+          }
+        : applyLanguagePresetToDocument(document, presetCode);
+
       setDraft(nextDoc);
-      setSyncedRevision(profileRevision);
       await persistVersion(nextDoc, effectiveLayoutId, effectivePageSize, {
-        languageCode,
-        languageName,
+        languageCode: effectiveLanguageCode,
+        languageName: activeLanguageName,
+        contentCustomized: isCustomized,
       });
-      onNotify(`CV headers switched to ${languageName}.`);
+      onNotify(`CV headers switched to ${presetName}.`);
     },
     [
       document,
-      profileRevision,
+      effectiveLanguageCode,
+      activeLanguageName,
       effectiveLayoutId,
       effectivePageSize,
-      persistVersion,
-      onNotify,
-    ]
-  );
-
-  const handleCreateLanguageVersion = useCallback(
-    async (params: {
-      document: CvDocument;
-      languageCode: string;
-      languageName: string;
-      usedAi: boolean;
-      providerUsed?: string;
-    }) => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-
-      // If no General CV was saved yet, snapshot the current English/base version first
-      // so the user doesn't lose their original version when adding a second language.
-      if (onSaveGeneralCv && savedGeneralCvs.length === 0) {
-        const baseLangCode = getLanguageCode(document.language);
-        const baseLangName = getDisplayLanguageName(document.language);
-        if (baseLangCode !== params.languageCode) {
-          await onSaveGeneralCv({
-            id: null,
-            languageCode: baseLangCode,
-            languageName: baseLangName,
-            isPrimary: true,
-            document: {
-              ...document,
-              language: document.language || baseLangCode,
-            },
-            layoutId: effectiveLayoutId,
-            pageSize: effectivePageSize,
-          }).catch(() => {});
-        }
-      }
-
-      const nextDoc: CvDocument = {
-        ...params.document,
-        language: params.languageCode,
-      };
-      setDraft(nextDoc);
-      setSyncedRevision(profileRevision);
-      const saved = await persistVersion(
-        nextDoc,
-        effectiveLayoutId,
-        effectivePageSize,
-        {
-          id: null,
-          languageCode: params.languageCode,
-          languageName: params.languageName,
-          isPrimary: false,
-        }
-      );
-      if (saved) {
-        setActiveVersionId(saved.id);
-      }
-      onNotify(
-        params.usedAi
-          ? `Created ${params.languageName} General CV with ${params.providerUsed ?? "AI"}.`
-          : `Created ${params.languageName} General CV. Edit any header or field to customize.`
-      );
-    },
-    [
-      onSaveGeneralCv,
-      savedGeneralCvs.length,
-      document,
-      effectiveLayoutId,
-      effectivePageSize,
-      profileRevision,
-      persistVersion,
-      onNotify,
-    ]
-  );
-
-  const handleTranslateCurrentVersion = useCallback(
-    async (params: {
-      document: CvDocument;
-      languageCode: string;
-      languageName: string;
-      usedAi: boolean;
-      providerUsed?: string;
-    }) => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      const nextDoc: CvDocument = {
-        ...params.document,
-        language: params.languageCode,
-      };
-      setDraft(nextDoc);
-      setSyncedRevision(profileRevision);
-      await persistVersion(nextDoc, effectiveLayoutId, effectivePageSize, {
-        languageCode: params.languageCode,
-        languageName: params.languageName,
-      });
-      onNotify(
-        params.usedAi
-          ? `Translated General CV to ${params.languageName} with ${params.providerUsed ?? "AI"}.`
-          : `Updated CV headers to ${params.languageName}.`
-      );
-    },
-    [
-      profileRevision,
-      effectiveLayoutId,
-      effectivePageSize,
+      isCustomized,
       persistVersion,
       onNotify,
     ]
@@ -346,27 +485,11 @@ export function useGeneralCvSession({
 
   const handleSelectVersion = useCallback(
     (id: string) => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-        void persistVersion(document, effectiveLayoutId, effectivePageSize);
-      }
       const target = savedGeneralCvs.find((v) => v.id === id);
       if (!target) return;
-      setActiveVersionId(target.id);
-      setDraft(target.document);
-      setLayoutId(target.layoutId);
-      setPageSize(target.pageSize);
-      setSyncedRevision(profileRevision);
+      void handleSelectProfileLanguage(target.languageCode, true);
     },
-    [
-      savedGeneralCvs,
-      document,
-      effectiveLayoutId,
-      effectivePageSize,
-      persistVersion,
-      profileRevision,
-    ]
+    [savedGeneralCvs, handleSelectProfileLanguage]
   );
 
   const handleDeleteVersion = useCallback(
@@ -377,21 +500,12 @@ export function useGeneralCvSession({
         saveTimerRef.current = null;
       }
       await onDeleteGeneralCv(version.id);
-      if (activeVersionId === version.id) {
-        const remaining = savedGeneralCvs.filter((v) => v.id !== version.id);
-        if (remaining.length > 0) {
-          const next = remaining.find((v) => v.isPrimary) ?? remaining[0];
-          setActiveVersionId(next.id);
-          setDraft(next.document);
-          setLayoutId(next.layoutId);
-          setPageSize(next.pageSize);
-        } else {
-          setActiveVersionId(null);
-          setDraft(null);
-        }
+      if (normalizeCode(version.languageCode) === effectiveLanguageCode) {
+        setDraft(null);
+        setDraftContentCustomized(false);
       }
     },
-    [onDeleteGeneralCv, activeVersionId, savedGeneralCvs]
+    [onDeleteGeneralCv, effectiveLanguageCode]
   );
 
   const handleResetToProfile = useCallback(() => {
@@ -399,24 +513,43 @@ export function useGeneralCvSession({
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    if (activeSavedVersion) {
-      // Preserve the active CV's language & custom labels when syncing entries from Profile.
-      const freshFromProfile: CvDocument = {
-        ...buildGeneralCvDocument(profile),
-        language: activeSavedVersion.document.language ?? activeSavedVersion.languageCode,
-        labels: activeSavedVersion.document.labels ?? null,
-      };
-      setDraft(freshFromProfile);
-      setSyncedRevision(profileRevision);
-      void persistVersion(freshFromProfile, effectiveLayoutId, effectivePageSize);
-    } else {
-      setDraft(null);
-      setSyncedRevision(profileRevision);
+    const profileStamp =
+      activeProfileRecord?.updatedAt || sourceProfile.updatedAt || null;
+    const preservedLabels =
+      document.labels ??
+      activeSavedVersion?.document.labels ??
+      findLanguagePreset(effectiveLanguageCode)?.labels ??
+      null;
+
+    const freshFromProfile: CvDocument = {
+      ...buildGeneralCvDocument(sourceProfile),
+      language: effectiveLanguageCode,
+      labels: preservedLabels,
+    };
+
+    setDraft(null);
+    setDraftContentCustomized(false);
+    setSyncedRevision(profileRevision);
+
+    if (activeSavedVersion || preservedLabels) {
+      void persistVersion(freshFromProfile, effectiveLayoutId, effectivePageSize, {
+        contentCustomized: false,
+        profileUpdatedAt: profileStamp,
+      });
     }
-    onNotify("General CV synced with your latest Profile.");
+    onNotify(
+      profiles.length > 1
+        ? `General CV synced with your latest ${activeLanguageName} Profile.`
+        : "General CV synced with your latest Profile."
+    );
   }, [
+    activeProfileRecord?.updatedAt,
+    sourceProfile,
+    document.labels,
     activeSavedVersion,
-    profile,
+    effectiveLanguageCode,
+    activeLanguageName,
+    profiles.length,
     profileRevision,
     effectiveLayoutId,
     effectivePageSize,
@@ -425,15 +558,22 @@ export function useGeneralCvSession({
   ]);
 
   const handleProfileSaved = useCallback(
-    (saved: UserProfile) => {
+    (saved: UserProfile, savedLanguageCode?: string) => {
       const nextRevision = profileRevision + 1;
       setProfileRevision(nextRevision);
-      if (!hasExportableProfileContent(saved)) {
-        setDraft(null);
-        setSyncedRevision(nextRevision);
+      const affectedCode = savedLanguageCode
+        ? normalizeCode(savedLanguageCode)
+        : effectiveLanguageCode;
+      if (affectedCode === effectiveLanguageCode) {
+        if (!isCustomized || !hasExportableProfileContent(saved)) {
+          // Live-sync uncustomized General CV directly from updated Profile (preserving headers!).
+          setDraft(null);
+          setDraftContentCustomized(false);
+          setSyncedRevision(nextRevision);
+        }
       }
     },
-    [profileRevision]
+    [profileRevision, effectiveLanguageCode, isCustomized]
   );
 
   const handleTemplateDeleted = useCallback((deletedTemplateId: string) => {
@@ -441,6 +581,7 @@ export function useGeneralCvSession({
   }, []);
 
   return {
+    activeProfile: sourceProfile,
     document,
     isCustomized,
     profileOutOfSync,
@@ -448,15 +589,14 @@ export function useGeneralCvSession({
     pageSize: effectivePageSize,
     saving,
     savedVersions: savedGeneralCvs,
-    activeVersionId,
-    activeLanguageCode,
+    activeVersionId: activeSavedVersion?.id ?? null,
+    activeLanguageCode: effectiveLanguageCode,
     activeLanguageName,
     setLayoutId: handleLayoutChange,
     setPageSize: handlePageSizeChange,
     handleDocumentChange,
+    handleSelectProfileLanguage,
     handleSwitchHeadersLanguage,
-    handleCreateLanguageVersion,
-    handleTranslateCurrentVersion,
     handleSelectVersion,
     handleDeleteVersion,
     handleResetToProfile,

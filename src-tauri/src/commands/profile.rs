@@ -1,6 +1,12 @@
-use tauri::State;
+use std::sync::Arc;
 
-use crate::domain::profile::UserProfile;
+use tauri::{AppHandle, Emitter, State};
+
+use crate::commands::general_cv::CV_TRANSLATION_PROGRESS_EVENT;
+use crate::domain::cv::CvLabels;
+use crate::domain::profile::{
+    ProfileRecord, ProfileRecordInput, TranslatedProfileResult, UserProfile,
+};
 use crate::error::AppResult;
 use crate::parser::cv_file::ParsedCvFile;
 use crate::services::profile_service::ExtractedProfilePreview;
@@ -17,6 +23,52 @@ pub fn save_profile(
     profile: UserProfile,
 ) -> AppResult<UserProfile> {
     profile_service::save_profile(&services, profile)
+}
+
+#[tauri::command]
+pub fn list_profiles(services: State<'_, AppServices>) -> AppResult<Vec<ProfileRecord>> {
+    profile_service::list_profiles(&services)
+}
+
+#[tauri::command]
+pub fn save_profile_version(
+    services: State<'_, AppServices>,
+    input: ProfileRecordInput,
+) -> AppResult<ProfileRecord> {
+    profile_service::save_profile_version(&services, input)
+}
+
+#[tauri::command]
+pub fn delete_profile_version(services: State<'_, AppServices>, id: String) -> AppResult<()> {
+    profile_service::delete_profile_version(&services, &id)
+}
+
+#[tauri::command]
+pub async fn translate_profile(
+    app: AppHandle,
+    services: State<'_, AppServices>,
+    profile: UserProfile,
+    target_language: String,
+    target_language_code: Option<String>,
+    suggested_labels: Option<CvLabels>,
+    provider_id: Option<String>,
+) -> AppResult<TranslatedProfileResult> {
+    let app_handle = app.clone();
+    let on_progress: crate::ai::provider::TranslationProgressCallback =
+        Arc::new(move |progress| {
+            let _ = app_handle.emit(CV_TRANSLATION_PROGRESS_EVENT, progress);
+        });
+
+    profile_service::translate_profile(
+        &services,
+        profile,
+        target_language,
+        target_language_code,
+        suggested_labels,
+        provider_id,
+        Some(on_progress),
+    )
+    .await
 }
 
 #[tauri::command]

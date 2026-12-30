@@ -1,6 +1,7 @@
 use tauri::State;
 
 use crate::domain::application::ApplicationRecord;
+use crate::domain::cv::CvLabels;
 use crate::domain::job::{JobPosting, ScrapedJobPage};
 use crate::error::AppResult;
 use crate::services::{tailoring_service, AppServices};
@@ -27,8 +28,18 @@ pub async fn create_tailored_application(
     job: JobPosting,
     layout_id: Option<String>,
     provider_id: Option<String>,
+    language_code: Option<String>,
+    labels: Option<CvLabels>,
 ) -> AppResult<ApplicationRecord> {
-    tailoring_service::create_tailored_application(&services, job, layout_id, provider_id).await
+    tailoring_service::create_tailored_application(
+        &services,
+        job,
+        layout_id,
+        provider_id,
+        language_code,
+        labels,
+    )
+    .await
 }
 
 #[tauri::command]

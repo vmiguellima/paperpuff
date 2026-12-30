@@ -37,6 +37,16 @@ export function ApplicationsView({
   const [pendingDelete, setPendingDelete] = useState<ApplicationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const showLanguageBadges = useMemo(() => {
+    const langs = new Set(
+      applications
+        .map((a) => a.language?.trim().toLowerCase())
+        .filter((code): code is string => Boolean(code))
+    );
+    if (langs.size > 1) return true;
+    return Array.from(langs).some((code) => code !== "en");
+  }, [applications]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return applications.filter((app) => {
@@ -215,13 +225,23 @@ export function ApplicationsView({
                     {filtered.map((app) => (
                       <tr key={app.id}>
                         <td>
-                          <button
-                            type="button"
-                            className="row-title-btn"
-                            onClick={() => onSelectApplication(app.id)}
-                          >
-                            {app.jobTitle || "Untitled Role"}
-                          </button>
+                          <div className="row-inline" style={{ gap: 6, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              className="row-title-btn"
+                              onClick={() => onSelectApplication(app.id)}
+                            >
+                              {app.jobTitle || "Untitled Role"}
+                            </button>
+                            {showLanguageBadges && app.language && (
+                              <span
+                                className="app-lang-badge"
+                                title={`CV language: ${app.language.toUpperCase()}`}
+                              >
+                                {app.language.toUpperCase()}
+                              </span>
+                            )}
+                          </div>
                           <div className="entry-meta">
                             {[app.company, app.location].filter(Boolean).join(" · ") ||
                               "No company specified"}

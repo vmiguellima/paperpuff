@@ -141,6 +141,154 @@ impl CvLabels {
         }
     }
 
+    /// Built-in localized CV section headers and labels for supported preset language codes.
+    pub fn for_language_code(code: &str) -> Option<Self> {
+        match code.trim().to_ascii_lowercase().as_str() {
+            "en" => Some(Self::english()),
+            "pt" => Some(Self {
+                profile: "Perfil".into(),
+                experience: "Experiência".into(),
+                education: "Formação".into(),
+                skills: "Competências".into(),
+                languages: "Idiomas".into(),
+                contact: "Contacto".into(),
+                present: "Atual".into(),
+                core_skills: "Principais".into(),
+            }),
+            "es" => Some(Self {
+                profile: "Perfil".into(),
+                experience: "Experiencia".into(),
+                education: "Formación".into(),
+                skills: "Habilidades".into(),
+                languages: "Idiomas".into(),
+                contact: "Contacto".into(),
+                present: "Actualidad".into(),
+                core_skills: "Principales".into(),
+            }),
+            "fr" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Expérience".into(),
+                education: "Formation".into(),
+                skills: "Compétences".into(),
+                languages: "Langues".into(),
+                contact: "Contact".into(),
+                present: "Présent".into(),
+                core_skills: "Clés".into(),
+            }),
+            "de" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Berufserfahrung".into(),
+                education: "Ausbildung".into(),
+                skills: "Kenntnisse".into(),
+                languages: "Sprachen".into(),
+                contact: "Kontakt".into(),
+                present: "Heute".into(),
+                core_skills: "Kernkompetenzen".into(),
+            }),
+            "it" => Some(Self {
+                profile: "Profilo".into(),
+                experience: "Esperienza".into(),
+                education: "Formazione".into(),
+                skills: "Competenze".into(),
+                languages: "Lingue".into(),
+                contact: "Contatti".into(),
+                present: "Presente".into(),
+                core_skills: "Principali".into(),
+            }),
+            "nl" => Some(Self {
+                profile: "Profiel".into(),
+                experience: "Werkervaring".into(),
+                education: "Opleiding".into(),
+                skills: "Vaardigheden".into(),
+                languages: "Talen".into(),
+                contact: "Contact".into(),
+                present: "Heden".into(),
+                core_skills: "Kern".into(),
+            }),
+            "pl" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Doświadczenie".into(),
+                education: "Wykształcenie".into(),
+                skills: "Umiejętności".into(),
+                languages: "Języki".into(),
+                contact: "Kontakt".into(),
+                present: "Obecnie".into(),
+                core_skills: "Główne".into(),
+            }),
+            "sv" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Erfarenhet".into(),
+                education: "Utbildning".into(),
+                skills: "Kompetenser".into(),
+                languages: "Språk".into(),
+                contact: "Kontakt".into(),
+                present: "Nuvarande".into(),
+                core_skills: "Kärna".into(),
+            }),
+            "nb" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Erfaring".into(),
+                education: "Utdanning".into(),
+                skills: "Ferdigheter".into(),
+                languages: "Språk".into(),
+                contact: "Kontakt".into(),
+                present: "Nåværende".into(),
+                core_skills: "Kjerne".into(),
+            }),
+            "da" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Erfaring".into(),
+                education: "Uddannelse".into(),
+                skills: "Kompetencer".into(),
+                languages: "Sprog".into(),
+                contact: "Kontakt".into(),
+                present: "Nuværende".into(),
+                core_skills: "Kerne".into(),
+            }),
+            "cs" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Zkušenosti".into(),
+                education: "Vzdělání".into(),
+                skills: "Dovednosti".into(),
+                languages: "Jazyky".into(),
+                contact: "Kontakt".into(),
+                present: "Současnost".into(),
+                core_skills: "Hlavní".into(),
+            }),
+            "ro" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Experiență".into(),
+                education: "Educație".into(),
+                skills: "Competențe".into(),
+                languages: "Limbi".into(),
+                contact: "Contact".into(),
+                present: "Prezent".into(),
+                core_skills: "Principale".into(),
+            }),
+            "tr" => Some(Self {
+                profile: "Profil".into(),
+                experience: "Deneyim".into(),
+                education: "Eğitim".into(),
+                skills: "Yetenekler".into(),
+                languages: "Diller".into(),
+                contact: "İletişim".into(),
+                present: "Günümüz".into(),
+                core_skills: "Temel".into(),
+            }),
+            "ca" => Some(Self {
+                profile: "Perfil".into(),
+                experience: "Experiència".into(),
+                education: "Formació".into(),
+                skills: "Competències".into(),
+                languages: "Idiomes".into(),
+                contact: "Contacte".into(),
+                present: "Actualitat".into(),
+                core_skills: "Principals".into(),
+            }),
+            _ => None,
+        }
+    }
+
     /// Resolves any missing or blank fields against standard English defaults.
     pub fn resolve(labels: Option<&CvLabels>) -> Self {
         let fallback = Self::english();
@@ -170,6 +318,56 @@ impl CvLabels {
     /// Returns true when every label is empty or matches the English default.
     pub fn is_effectively_default(&self) -> bool {
         Self::resolve(Some(self)) == Self::english()
+    }
+}
+
+/// Normalizes a language code (or falls back to slugifying the display language name).
+pub fn normalize_language_code(raw_code: &str, fallback_name: &str) -> String {
+    let source = if raw_code.trim().is_empty() {
+        fallback_name
+    } else {
+        raw_code
+    };
+    let slug: String = source
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let compact: String = slug
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+        .chars()
+        .take(24)
+        .collect();
+    if compact.is_empty() {
+        "custom".to_string()
+    } else {
+        compact
+    }
+}
+
+/// Returns the native display name for a built-in preset language code, if recognized.
+pub fn default_language_name_for_code(code: &str) -> Option<&'static str> {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "en" => Some("English"),
+        "pt" => Some("Português"),
+        "es" => Some("Español"),
+        "fr" => Some("Français"),
+        "de" => Some("Deutsch"),
+        "it" => Some("Italiano"),
+        "nl" => Some("Nederlands"),
+        "pl" => Some("Polski"),
+        "sv" => Some("Svenska"),
+        "nb" => Some("Norsk"),
+        "da" => Some("Dansk"),
+        "cs" => Some("Čeština"),
+        "ro" => Some("Română"),
+        "tr" => Some("Türkçe"),
+        "ca" => Some("Català"),
+        _ => None,
     }
 }
 
@@ -211,6 +409,10 @@ pub struct GeneralCvRecord {
     pub document: CvDocument,
     pub layout_id: String,
     pub page_size: crate::domain::settings::PageSize,
+    #[serde(default)]
+    pub content_customized: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_updated_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -227,6 +429,10 @@ pub struct GeneralCvInput {
     pub document: CvDocument,
     pub layout_id: String,
     pub page_size: crate::domain::settings::PageSize,
+    #[serde(default)]
+    pub content_customized: bool,
+    #[serde(default)]
+    pub profile_updated_at: Option<String>,
 }
 
 /// Result returned after translating a CV document with an AI provider.

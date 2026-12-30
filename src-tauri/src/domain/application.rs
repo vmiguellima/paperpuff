@@ -68,6 +68,8 @@ pub struct ApplicationSummary {
     pub status: ApplicationStatus,
     pub applied_date: String,
     pub layout_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub updated_at: String,
 }
 
@@ -82,6 +84,7 @@ impl From<&ApplicationRecord> for ApplicationSummary {
             status: record.status,
             applied_date: record.applied_date.clone(),
             layout_id: record.layout_id.clone(),
+            language: record.tailored_cv.language.clone(),
             updated_at: record.updated_at.clone(),
         }
     }
