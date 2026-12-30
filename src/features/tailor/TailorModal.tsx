@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import {
   IconCheckCircle,
   IconExternalLink,
+  IconGlobe,
+  IconPlus,
   IconShield,
   ProviderBrandIcon,
 } from "../../components/Icons";
@@ -10,16 +12,24 @@ import { Select } from "../../components/Select";
 import { api, formatApiError } from "../../services/api";
 import {
   getEffectiveAuthMethod,
+  hasProfileEntries,
   isProviderConfigured,
   type ApiKeyStatus,
   type ApplicationRecord,
+  type GeneralCvRecord,
   type JobPosting,
   type JobSkillRequirement,
   type OAuthAccountStatus,
+  type ProfileRecord,
   type ProviderConfig,
   type ProviderMetadata,
   type UserProfile,
 } from "../../types/domain";
+import {
+  findLanguagePreset,
+  getDisplayLanguageName,
+  hasCustomLabels,
+} from "../cv/cvLanguages";
 import {
   analyzeJobSkills,
   mergeConfirmedSkillsIntoProfile,
@@ -34,6 +44,8 @@ import {
 interface TailorModalProps {
   open: boolean;
   profile: UserProfile;
+  profiles?: ProfileRecord[];
+  savedGeneralCvs?: GeneralCvRecord[];
   activeProviderId: string;
   defaultLayoutId: string;
   providers: ProviderMetadata[];
@@ -42,8 +54,13 @@ interface TailorModalProps {
   oauthStatuses: OAuthAccountStatus[];
   profileReady: boolean;
   onClose: () => void;
-  onSaveProfile: (next: UserProfile, customMessage?: string) => Promise<void>;
-  onGoToProfile: () => void;
+  onSaveProfile: (
+    next: UserProfile,
+    customMessage?: string,
+    targetRecord?: ProfileRecord | null
+  ) => Promise<void>;
+  onGoToProfile: (languageCode?: string) => void;
+  onAddProfileLanguage?: () => void;
   onGoToSettings: () => void;
   onOpenOAuthManageUsage: (providerId: string) => Promise<void>;
   onCreated: (record: ApplicationRecord) => void;
@@ -54,6 +71,8 @@ type TailorStep = "input" | "checkin" | "review";
 export function TailorModal({
   open,
   profile,
+  profiles = [],
+  savedGeneralCvs = [],
   activeProviderId,
   defaultLayoutId,
   providers,
@@ -64,6 +83,7 @@ export function TailorModal({
   onClose,
   onSaveProfile,
   onGoToProfile,
+  onAddProfileLanguage,
   onGoToSettings,
   onOpenOAuthManageUsage,
   onCreated,
@@ -74,6 +94,7 @@ export function TailorModal({
   const [rawText, setRawText] = useState("");
   const [showManualText, setShowManualText] = useState(false);
   const [providerId, setProviderId] = useState(activeProviderId);
+  const [selectedLanguageCode, setSelectedLanguageCode] = useState("en");
   const [jobDraft, setJobDraft] = useState<JobPosting | null>(null);
 
   // Skill Check-In state
@@ -86,11 +107,88 @@ export function TailorModal({
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const primaryProfileRecord = useMemo(
+    () => profiles.find((p) => p.isPrimary) ?? profiles[0] ?? null,
+    [profiles]
+  );
+
   useEffect(() => {
     if (open) {
       setProviderId(activeProviderId);
+      setSelectedLanguageCode(
+        primaryProfileRecord?.languageCode?.toLowerCase() ?? "en"
+      );
     }
-  }, [open, activeProviderId]);
+  }, [open, activeProviderId, primaryProfileRecord]);
+
+  const selectedProfileRecord = useMemo(
+    () =>
+      profiles.find(
+        (p) => p.languageCode.toLowerCase() === selectedLanguageCode.toLowerCase()
+      ) ?? primaryProfileRecord,
+    [profiles, selectedLanguageCode, primaryProfileRecord]
+  );
+
+  const activeProfile = selectedProfileRecord?.profile ?? profile;
+  const activeProfileReady =
+    profiles.length > 0 ? hasProfileEntries(activeProfile) : profileReady;
+
+  const activeLanguageName =
+    selectedProfileRecord?.languageName ??
+    getDisplayLanguageName(selectedLanguageCode);
+
+  const matchedGeneralCv = useMemo(
+    () =>
+      savedGeneralCvs.find(
+        (g) => g.languageCode.toLowerCase() === selectedLanguageCode.toLowerCase()
+      ) ?? null,
+    [savedGeneralCvs, selectedLanguageCode]
+  );
+
+  const resolvedHeaderLabels = useMemo(() => {
+    if (matchedGeneralCv?.document.labels) {
+      return matchedGeneralCv.document.labels;
+    }
+    return findLanguagePreset(selectedLanguageCode)?.labels ?? null;
+  }, [matchedGeneralCv, selectedLanguageCode]);
+
+  const hasSavedGeneralHeaders = Boolean(
+    matchedGeneralCv?.document.labels &&
+      hasCustomLabels(matchedGeneralCv.document.labels, selectedLanguageCode)
+  );
+
+  const languageOptions = useMemo(() => {
+    if (profiles.length === 0) {
+      return [
+        {
+          value: "en",
+          label: "English",
+          description: "Primary profile",
+        },
+      ];
+    }
+    return profiles.map((rec) => {
+      const code = rec.languageCode.toLowerCase();
+      const gen = savedGeneralCvs.find(
+        (g) => g.languageCode.toLowerCase() === code
+      );
+      const customHeaders = Boolean(
+        gen?.document.labels && hasCustomLabels(gen.document.labels, code)
+      );
+      const emptyTag = !hasProfileEntries(rec.profile) ? " · Empty" : "";
+      const roleTag = rec.isPrimary ? "Primary profile" : "Saved profile";
+      const headerTag = customHeaders
+        ? " · Custom General CV headers"
+        : gen?.document.labels
+          ? " · Saved General CV headers"
+          : "";
+      return {
+        value: code,
+        label: rec.languageName,
+        description: `${roleTag}${headerTag}${emptyTag}`,
+      };
+    });
+  }, [profiles, savedGeneralCvs]);
 
   const selectedProvider = providers.find((p) => p.id === providerId);
   const selectedConfig = providerConfigs[providerId];
@@ -186,7 +284,7 @@ export function TailorModal({
       setJobDraft(extracted);
       setSavedSkillsInSession([]);
 
-      const gapAnalysis = analyzeJobSkills(extracted, profile);
+      const gapAnalysis = analyzeJobSkills(extracted, activeProfile);
       setMatchedJobSkills(gapAnalysis.matchedSkills);
 
       if (gapAnalysis.missingSkills.length > 0) {
@@ -258,20 +356,22 @@ export function TailorModal({
     setError(null);
     const confirmedDrafts = buildConfirmedSkillDrafts(checkInItems);
     const { nextProfile, addedSkills } = mergeConfirmedSkillsIntoProfile(
-      profile,
+      activeProfile,
       confirmedDrafts
     );
 
     if (addedSkills.length > 0) {
+      const targetLabel =
+        profiles.length > 1 ? `${activeLanguageName} Profile` : "Profile";
       setBusyLabel(
-        `Saving ${addedSkills.length} ${addedSkills.length === 1 ? "skill" : "skills"} to Profile…`
+        `Saving ${addedSkills.length} ${addedSkills.length === 1 ? "skill" : "skills"} to ${targetLabel}…`
       );
       try {
         const toastMsg =
           addedSkills.length === 1
-            ? `Added "${addedSkills[0].name}" to your Profile.`
-            : `Added ${addedSkills.length} skills to your Profile.`;
-        await onSaveProfile(nextProfile, toastMsg);
+            ? `Added "${addedSkills[0].name}" to your ${targetLabel}.`
+            : `Added ${addedSkills.length} skills to your ${targetLabel}.`;
+        await onSaveProfile(nextProfile, toastMsg, selectedProfileRecord);
         setSavedSkillsInSession((prev) => [
           ...prev,
           ...addedSkills
@@ -293,12 +393,18 @@ export function TailorModal({
   const handleTailor = async () => {
     if (!jobDraft) return;
     setError(null);
-    setBusyLabel("Tailoring CV from your saved profile…");
+    setBusyLabel(
+      profiles.length > 1
+        ? `Tailoring ${activeLanguageName} CV from your saved profile…`
+        : "Tailoring CV from your saved profile…"
+    );
     try {
       const created = await api.createTailoredApplication(
         jobDraft,
         defaultLayoutId,
-        providerId
+        providerId,
+        selectedLanguageCode,
+        resolvedHeaderLabels
       );
       resetAndClose();
       onCreated(created);
@@ -332,7 +438,7 @@ export function TailorModal({
             type="submit"
             form="tailor-step-1-form"
             className="btn btn-primary"
-            disabled={Boolean(busyLabel) || !profileReady || needsKey}
+            disabled={Boolean(busyLabel) || !activeProfileReady || needsKey}
           >
             {busyLabel ? (
               <>
@@ -352,7 +458,10 @@ export function TailorModal({
         <div className="skill-checkin-footer-bar">
           <span className="skill-checkin-footer-note">
             <IconShield size={14} />
-            <span>Only skills you explicitly confirm are saved to your Profile.</span>
+            <span>
+              Only skills you explicitly confirm are saved to your{" "}
+              {profiles.length > 1 ? `${activeLanguageName} ` : ""}Profile.
+            </span>
           </span>
           <div className="row-inline" style={{ gap: 8 }}>
             {checkInViewMode === "deck" ? (
@@ -449,7 +558,9 @@ export function TailorModal({
           type="button"
           className="btn btn-primary"
           onClick={handleTailor}
-          disabled={Boolean(busyLabel) || !jobDraft?.title.trim()}
+          disabled={
+            Boolean(busyLabel) || !jobDraft?.title.trim() || !activeProfileReady
+          }
         >
           {busyLabel ? (
             <>
@@ -493,11 +604,17 @@ export function TailorModal({
         </div>
       )}
 
-      {!profileReady && (
+      {!activeProfileReady && (
         <div className="notice notice-warning" role="alert">
-          <strong>Your profile is still empty.</strong>
+          <strong>
+            {profiles.length > 1
+              ? `Your ${activeLanguageName} profile is still empty.`
+              : "Your profile is still empty."}
+          </strong>
           <span>
-            Add your experience, education, skills, or languages first so Paperpuff has verified facts to build your CV.
+            {profiles.length > 1
+              ? `Add your experience, education, skills, or languages in your ${activeLanguageName} Profile first, or choose another language below.`
+              : "Add your experience, education, skills, or languages first so Paperpuff has verified facts to build your CV."}
           </span>
           <div>
             <button
@@ -506,10 +623,10 @@ export function TailorModal({
               style={{ marginTop: 6 }}
               onClick={() => {
                 resetAndClose();
-                onGoToProfile();
+                onGoToProfile(selectedLanguageCode);
               }}
             >
-              Open Profile
+              Open {profiles.length > 1 ? `${activeLanguageName} ` : ""}Profile
             </button>
           </div>
         </div>
@@ -540,6 +657,37 @@ export function TailorModal({
             />
             <span className="field-hint">
               Paperpuff fetches the public job page directly from this device.
+            </span>
+          </div>
+
+          <div className="field">
+            <div className="row-between">
+              <label htmlFor="tailor-language-select">CV language</label>
+              {onAddProfileLanguage && (
+                <button
+                  type="button"
+                  id="tailor-add-language-btn"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    resetAndClose();
+                    onAddProfileLanguage();
+                  }}
+                >
+                  <IconPlus size={12} />
+                  Add language in Profile
+                </button>
+              )}
+            </div>
+            <Select
+              id="tailor-language-select"
+              value={selectedLanguageCode}
+              onValueChange={setSelectedLanguageCode}
+              options={languageOptions}
+            />
+            <span className="field-hint">
+              {hasSavedGeneralHeaders
+                ? `Loads your ${activeLanguageName} profile and applies your saved General CV headers.`
+                : `Loads your ${activeLanguageName} profile with ${activeLanguageName} section headers.`}
             </span>
           </div>
 
@@ -654,7 +802,8 @@ export function TailorModal({
                   <IconCheckCircle size={15} />
                   <strong>
                     Saved {savedSkillsInSession.length}{" "}
-                    {savedSkillsInSession.length === 1 ? "skill" : "skills"} to your Profile
+                    {savedSkillsInSession.length === 1 ? "skill" : "skills"} to your{" "}
+                    {profiles.length > 1 ? `${activeLanguageName} ` : ""}Profile
                   </strong>
                 </div>
                 <span>
@@ -662,6 +811,28 @@ export function TailorModal({
                 </span>
               </div>
             )}
+
+            <div className="tailor-lang-summary-bar">
+              <div className="tailor-lang-summary-lead">
+                <IconGlobe size={14} />
+                <span>
+                  <strong>CV language:</strong> {activeLanguageName}
+                  {hasSavedGeneralHeaders ? " · Saved General CV headers" : ""}
+                </span>
+              </div>
+              {languageOptions.length > 1 && (
+                <div style={{ minWidth: 190 }}>
+                  <Select
+                    id="review-tailor-language-select"
+                    size="sm"
+                    ariaLabel="Target CV language"
+                    value={selectedLanguageCode}
+                    onValueChange={setSelectedLanguageCode}
+                    options={languageOptions}
+                  />
+                </div>
+              )}
+            </div>
 
             <div className="form-grid-2">
               <div className="field">

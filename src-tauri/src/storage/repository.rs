@@ -1,6 +1,6 @@
 use crate::domain::application::{ApplicationRecord, ApplicationSummary};
 use crate::domain::cv::GeneralCvRecord;
-use crate::domain::profile::UserProfile;
+use crate::domain::profile::{ProfileRecord, UserProfile};
 use crate::domain::settings::AppSettings;
 use crate::domain::template::CustomCvTemplate;
 use crate::error::AppResult;
@@ -9,6 +9,12 @@ use crate::error::AppResult;
 pub trait StorageRepository: Send + Sync {
     fn get_profile(&self) -> AppResult<UserProfile>;
     fn save_profile(&self, profile: &UserProfile) -> AppResult<()>;
+
+    fn list_profiles(&self) -> AppResult<Vec<ProfileRecord>>;
+    fn get_profile_record(&self, id: &str) -> AppResult<Option<ProfileRecord>>;
+    fn get_profile_by_language(&self, language_code: &str) -> AppResult<Option<ProfileRecord>>;
+    fn save_profile_record(&self, record: &ProfileRecord) -> AppResult<()>;
+    fn delete_profile_record(&self, id: &str) -> AppResult<bool>;
 
     fn list_applications(&self) -> AppResult<Vec<ApplicationSummary>>;
     fn get_application(&self, id: &str) -> AppResult<Option<ApplicationRecord>>;

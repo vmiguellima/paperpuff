@@ -7,7 +7,7 @@ import {
   IconSparkles,
   IconTrash,
 } from "../../components/Icons";
-import type { GeneralCvRecord } from "../../types/domain";
+import type { GeneralCvRecord, ProfileRecord } from "../../types/domain";
 import {
   CV_LANGUAGE_PRESETS,
   getDisplayLanguageName,
@@ -16,19 +16,24 @@ import {
 interface CvLanguageMenuProps {
   /** Current document language code or custom label (defaults to English). */
   currentLanguage?: string | null;
-  /** Optional display name override (e.g., from an active GeneralCvRecord). */
+  /** Optional display name override (e.g., from an active ProfileRecord or GeneralCvRecord). */
   currentLanguageName?: string | null;
-  /** Stored General CV language versions (passed in General CV mode only). */
+  /** Saved language profiles (passed in General CV mode to switch profile language). */
+  profileLanguages?: ProfileRecord[];
+  onSelectProfileLanguage?: (languageCode: string) => void;
+  /** Shortcut to add a new language in Profile (General CV mode). */
+  onOpenAddProfileLanguage?: () => void;
+  /** Legacy/direct General CV versions list (optional). */
   savedVersions?: GeneralCvRecord[];
   activeVersionId?: string | null;
   onSelectVersion?: (id: string) => void;
   onDeleteVersion?: (version: GeneralCvRecord) => void;
   /** Switches only the current CV's section headers & date label to a preset language (offline). */
   onSwitchHeadersLanguage: (languageCode: string, languageName: string) => void;
-  /** Opens the add-language modal (General CV multi-version mode). */
+  /** Opens the add-language modal (optional). */
   onOpenAddLanguage?: () => void;
-  /** Opens the AI translation modal for the currently open CV. */
-  onOpenTranslateModal: () => void;
+  /** Opens the AI translation modal for the currently open CV (e.g., in ApplicationWorkspace). */
+  onOpenTranslateModal?: () => void;
   /** Expands & scrolls to the inline Section Headers & Labels panel in the editor. */
   onCustomizeHeaders: () => void;
 }
@@ -38,6 +43,9 @@ const QUICK_HEADER_CODES = ["en", "pt", "es", "fr", "de", "it", "nl"];
 export function CvLanguageMenu({
   currentLanguage,
   currentLanguageName,
+  profileLanguages = [],
+  onSelectProfileLanguage,
+  onOpenAddProfileLanguage,
   savedVersions = [],
   activeVersionId,
   onSelectVersion,
@@ -53,6 +61,13 @@ export function CvLanguageMenu({
 
   const displayName =
     currentLanguageName?.trim() || getDisplayLanguageName(currentLanguage);
+
+  const normalizedCurrent = (currentLanguage ?? "en").toLowerCase();
+  const useProfileLanguageList =
+    Boolean(onSelectProfileLanguage) && profileLanguages.length > 0;
+  const languageCount = useProfileLanguageList
+    ? profileLanguages.length
+    : savedVersions.length;
 
   useEffect(() => {
     if (!open) return;
@@ -94,14 +109,17 @@ export function CvLanguageMenu({
         aria-label={`CV language: ${displayName}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="CV language, saved language versions, and translation"
+        title="CV language and section headers"
         onClick={() => setOpen((prev) => !prev)}
       >
         <IconGlobe size={13} />
         <span>{displayName}</span>
-        {savedVersions.length > 1 && (
-          <span className="cv-lang-count-badge" aria-label={`${savedVersions.length} saved languages`}>
-            {savedVersions.length}
+        {languageCount > 1 && (
+          <span
+            className="cv-lang-count-badge"
+            aria-label={`${languageCount} saved languages`}
+          >
+            {languageCount}
           </span>
         )}
         <IconChevronDown size={12} />
@@ -113,7 +131,43 @@ export function CvLanguageMenu({
           role="menu"
           aria-label="CV language options"
         >
-          {onSelectVersion && savedVersions.length > 0 && (
+          {useProfileLanguageList && onSelectProfileLanguage && (
+            <div className="cv-lang-popover-section">
+              <div className="cv-lang-popover-label">Profile language</div>
+              <div className="cv-lang-version-list">
+                {profileLanguages.map((record) => {
+                  const isActive =
+                    record.languageCode.toLowerCase() === normalizedCurrent;
+                  return (
+                    <div
+                      key={record.id}
+                      className={`cv-lang-version-row ${isActive ? "active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isActive}
+                        className="cv-lang-version-btn"
+                        onClick={() => {
+                          onSelectProfileLanguage(record.languageCode);
+                          closeMenu();
+                        }}
+                      >
+                        <span className="cv-lang-version-name">
+                          {record.languageName}
+                        </span>
+                        {record.isPrimary && (
+                          <span className="cv-lang-primary-tag">Primary</span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!useProfileLanguageList && onSelectVersion && savedVersions.length > 0 && (
             <div className="cv-lang-popover-section">
               <div className="cv-lang-popover-label">Saved General CVs</div>
               <div className="cv-lang-version-list">
@@ -167,8 +221,7 @@ export function CvLanguageMenu({
             <div className="cv-lang-popover-label">Headers &amp; date label</div>
             <div className="cv-lang-preset-pills">
               {visiblePresets.map((preset) => {
-                const isSelected =
-                  (currentLanguage ?? "en").toLowerCase() === preset.code;
+                const isSelected = normalizedCurrent === preset.code;
                 return (
                   <button
                     key={preset.code}
@@ -197,6 +250,21 @@ export function CvLanguageMenu({
           </div>
 
           <div className="cv-lang-popover-actions">
+            {onOpenAddProfileLanguage && (
+              <button
+                type="button"
+                role="menuitem"
+                id="cv-lang-add-profile-btn"
+                className="cv-lang-action-item"
+                onClick={() => {
+                  closeMenu();
+                  onOpenAddProfileLanguage();
+                }}
+              >
+                <IconPlus size={13} />
+                <span>Add language in Profile…</span>
+              </button>
+            )}
             {onOpenAddLanguage && (
               <button
                 type="button"
@@ -212,19 +280,21 @@ export function CvLanguageMenu({
                 <span>Add another language CV…</span>
               </button>
             )}
-            <button
-              type="button"
-              role="menuitem"
-              id="cv-lang-translate-ai-btn"
-              className="cv-lang-action-item"
-              onClick={() => {
-                closeMenu();
-                onOpenTranslateModal();
-              }}
-            >
-              <IconSparkles size={13} />
-              <span>Translate this CV with AI…</span>
-            </button>
+            {onOpenTranslateModal && (
+              <button
+                type="button"
+                role="menuitem"
+                id="cv-lang-translate-ai-btn"
+                className="cv-lang-action-item"
+                onClick={() => {
+                  closeMenu();
+                  onOpenTranslateModal();
+                }}
+              >
+                <IconSparkles size={13} />
+                <span>Translate this CV with AI…</span>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"

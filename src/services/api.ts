@@ -25,10 +25,13 @@ import type {
   OAuthSignOutResult,
   PageSize,
   ParsedCvFile,
+  ProfileRecord,
+  ProfileRecordInput,
   ProviderMetadata,
   ScrapedJobPage,
   SecurityStatus,
   TranslatedCvResult,
+  TranslatedProfileResult,
   TranslationProgressEvent,
   UpdateCheckResult,
   UpdateDownloadEvent,
@@ -73,10 +76,29 @@ async function callCommand<T>(command: string, args?: Record<string, unknown>): 
  * Typed IPC gateway separating UI components from Tauri command bindings.
  */
 export const api = {
-  // Profile
+  // Profile (single & multilingual)
   getProfile: () => callCommand<UserProfile>("get_profile"),
   saveProfile: (profile: UserProfile) =>
     callCommand<UserProfile>("save_profile", { profile }),
+  listProfiles: () => callCommand<ProfileRecord[]>("list_profiles"),
+  saveProfileVersion: (input: ProfileRecordInput) =>
+    callCommand<ProfileRecord>("save_profile_version", { input }),
+  deleteProfileVersion: (id: string) =>
+    callCommand<void>("delete_profile_version", { id }),
+  translateProfile: (
+    profile: UserProfile,
+    targetLanguage: string,
+    targetLanguageCode?: string | null,
+    suggestedLabels?: CvLabels | null,
+    providerId?: string | null
+  ) =>
+    callCommand<TranslatedProfileResult>("translate_profile", {
+      profile,
+      targetLanguage,
+      targetLanguageCode: targetLanguageCode ?? null,
+      suggestedLabels: suggestedLabels ?? null,
+      providerId: providerId ?? null,
+    }),
   pickAndParseCvFile: async (): Promise<ParsedCvFile | null> => {
     const selected = await open({
       title: "Select an existing CV to prefill your profile",
@@ -199,12 +221,16 @@ export const api = {
   createTailoredApplication: (
     job: JobPosting,
     layoutId?: string,
-    providerId?: string
+    providerId?: string,
+    languageCode?: string | null,
+    labels?: CvLabels | null
   ) =>
     callCommand<ApplicationRecord>("create_tailored_application", {
       job,
       layoutId: layoutId ?? null,
       providerId: providerId ?? null,
+      languageCode: languageCode ?? null,
+      labels: labels ?? null,
     }),
   retailorApplication: (id: string, providerId?: string) =>
     callCommand<ApplicationRecord>("retailor_application", {

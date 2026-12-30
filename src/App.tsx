@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ToastRegion, type ToastMessage } from "./components/ToastRegion";
 import { ApplicationWorkspace } from "./features/applications/ApplicationWorkspace";
 import { ApplicationsView } from "./features/applications/ApplicationsView";
+import { buildGeneralCvDocument } from "./features/cv/cvDocumentBuilder";
+import { findLanguagePreset } from "./features/cv/cvLanguages";
 import { GeneralCvView } from "./features/general-cv/GeneralCvView";
 import { useGeneralCvSession } from "./features/general-cv/useGeneralCvSession";
 import { Sidebar, type AppRoute } from "./features/navigation/Sidebar";
@@ -28,10 +30,12 @@ import {
   type AppSettings,
   type CustomCvTemplate,
   type CustomCvTemplateInput,
+  type CvLabels,
   type GeneralCvInput,
   type GeneralCvRecord,
   type OAuthAccountStatus,
   type OAuthSignInResult,
+  type ProfileRecord,
   type ProviderMetadata,
   type SecurityStatus,
   type UserProfile,
@@ -52,6 +56,10 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>(createEmptyProfile());
+  const [profiles, setProfiles] = useState<ProfileRecord[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [openAddLanguageRequest, setOpenAddLanguageRequest] = useState(0);
+
   const [applications, setApplications] = useState<ApplicationSummary[]>([]);
   const [selectedApplication, setSelectedApplication] =
     useState<ApplicationRecord | null>(null);
@@ -81,6 +89,16 @@ export function App() {
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const refreshProfiles = useCallback(async (): Promise<ProfileRecord[]> => {
+    const list = await api.listProfiles();
+    setProfiles(list);
+    const primary = list.find((p) => p.isPrimary) ?? list[0] ?? null;
+    if (primary) {
+      setProfile(primary.profile);
+    }
+    return list;
   }, []);
 
   const refreshGeneralCvs = useCallback(async () => {
@@ -115,8 +133,26 @@ export function App() {
     [refreshGeneralCvs, notify]
   );
 
+  const primaryProfileRecord = useMemo(
+    () => profiles.find((p) => p.isPrimary) ?? profiles[0] ?? null,
+    [profiles]
+  );
+
+  const activeProfileRecord = useMemo(
+    () =>
+      (activeProfileId
+        ? profiles.find((p) => p.id === activeProfileId) ?? null
+        : null) ?? primaryProfileRecord,
+    [profiles, activeProfileId, primaryProfileRecord]
+  );
+
+  const activeProfile = activeProfileRecord?.profile ?? profile;
+  const activeProfileLanguageCode = activeProfileRecord?.languageCode ?? "en";
+  const activeProfileLanguageName = activeProfileRecord?.languageName ?? "English";
+
   const generalCv = useGeneralCvSession({
-    profile,
+    profile: primaryProfileRecord?.profile ?? profile,
+    profiles,
     defaultLayoutId: settings.defaultLayoutId,
     defaultPageSize: settings.pageSize,
     savedGeneralCvs,
@@ -140,6 +176,7 @@ export function App() {
     async function bootstrap() {
       try {
         const [
+          loadedProfiles,
           loadedProfile,
           loadedApps,
           loadedTemplates,
@@ -150,6 +187,7 @@ export function App() {
           loadedOAuth,
           loadedSecurity,
         ] = await Promise.all([
+          api.listProfiles().catch(() => [] as ProfileRecord[]),
           api.getProfile(),
           api.listApplications(),
           api.listCustomTemplates(),
@@ -162,7 +200,15 @@ export function App() {
         ]);
 
         if (cancelled) return;
-        setProfile(loadedProfile);
+        setProfiles(loadedProfiles);
+        const primary =
+          loadedProfiles.find((p) => p.isPrimary) ?? loadedProfiles[0] ?? null;
+        if (primary) {
+          setActiveProfileId(primary.id);
+          setProfile(primary.profile);
+        } else {
+          setProfile(loadedProfile);
+        }
         setApplications(loadedApps);
         setCustomTemplates(loadedTemplates);
         setSavedGeneralCvs(loadedGeneralCvs);
@@ -187,21 +233,293 @@ export function App() {
     };
   }, []);
 
-  const profileReady = hasProfileEntries(profile);
+  const profileReady =
+    profiles.length > 0
+      ? profiles.some((p) => hasProfileEntries(p.profile))
+      : hasProfileEntries(profile);
 
-  const handleSaveProfile = async (next: UserProfile, customMessage?: string) => {
+  const handleSaveProfile = async (
+    next: UserProfile,
+    customMessage?: string,
+    targetRecordOverride?: ProfileRecord | null
+  ) => {
     setSavingProfile(true);
     try {
-      const saved = await api.saveProfile(next);
-      setProfile(saved);
-      generalCv.handleProfileSaved(saved);
-      notify(customMessage ?? "Profile saved securely on this device.");
+      const targetRecord =
+        targetRecordOverride !== undefined
+          ? targetRecordOverride
+          : activeProfileRecord;
+
+      const savedRecord = await api
+        .saveProfileVersion({
+          id: targetRecord?.id ?? null,
+          languageCode: targetRecord?.languageCode ?? "en",
+          languageName: targetRecord?.languageName ?? "English",
+          isPrimary: targetRecord ? targetRecord.isPrimary : true,
+          profile: next,
+        })
+        .catch(async (err) => {
+          // Fallback cleanly if running under an older mock without save_profile_version.
+          if (String(err).includes("save_profile_version")) {
+            const legacySaved = await api.saveProfile(next);
+            setProfile(legacySaved);
+            generalCv.handleProfileSaved(legacySaved);
+            notify(customMessage ?? "Profile saved securely on this device.");
+            return null;
+          }
+          throw err;
+        });
+
+      if (savedRecord) {
+        await refreshProfiles();
+        if (!targetRecordOverride) {
+          setActiveProfileId(savedRecord.id);
+        }
+        generalCv.handleProfileSaved(
+          savedRecord.profile,
+          savedRecord.languageCode
+        );
+        notify(
+          customMessage ??
+            (profiles.length > 1
+              ? `${savedRecord.languageName} profile saved securely on this device.`
+              : "Profile saved securely on this device.")
+        );
+      }
     } catch (err) {
       notify(formatApiError(err), "error");
       throw err;
     } finally {
       setSavingProfile(false);
     }
+  };
+
+  const seedGeneralCvHeadersForLanguage = async (
+    languageCode: string,
+    languageName: string,
+    profileData: UserProfile,
+    profileUpdatedAt: string,
+    suggestedLabels?: CvLabels | null
+  ) => {
+    const normalized = languageCode.toLowerCase();
+    const alreadyExists = savedGeneralCvs.some(
+      (g) => g.languageCode.toLowerCase() === normalized
+    );
+    if (alreadyExists) return;
+
+    const labels =
+      suggestedLabels ?? findLanguagePreset(normalized)?.labels ?? null;
+    if (!labels) return;
+
+    const doc = {
+      ...buildGeneralCvDocument(profileData),
+      language: normalized,
+      labels,
+    };
+    await api
+      .saveGeneralCv({
+        id: null,
+        languageCode: normalized,
+        languageName,
+        isPrimary: false,
+        document: doc,
+        layoutId: settings.defaultLayoutId,
+        pageSize: settings.pageSize,
+        contentCustomized: false,
+        profileUpdatedAt,
+      })
+      .then(() => refreshGeneralCvs())
+      .catch(() => {});
+  };
+
+  const handleCreateLanguageProfile = async (params: {
+    profile: UserProfile;
+    languageCode: string;
+    languageName: string;
+    suggestedLabels?: CvLabels | null;
+    action: "ai" | "copy" | "blank";
+    providerUsed?: string;
+  }) => {
+    setSavingProfile(true);
+    try {
+      // If the user has unsaved/legacy data and no ProfileRecord yet, save the primary one first.
+      if (profiles.length === 0 && hasProfileEntries(profile)) {
+        const currentCode = activeProfileLanguageCode.toLowerCase();
+        if (currentCode !== params.languageCode.toLowerCase()) {
+          await api
+            .saveProfileVersion({
+              id: null,
+              languageCode: currentCode,
+              languageName: activeProfileLanguageName,
+              isPrimary: true,
+              profile,
+            })
+            .catch(() => {});
+        }
+      }
+
+      const saved = await api.saveProfileVersion({
+        id: null,
+        languageCode: params.languageCode,
+        languageName: params.languageName,
+        isPrimary: profiles.length === 0 && !hasProfileEntries(profile),
+        profile: params.profile,
+      });
+
+      await refreshProfiles();
+      setActiveProfileId(saved.id);
+
+      // For AI translations (especially non-preset languages), seed General CV headers cleanly.
+      if (params.suggestedLabels) {
+        await seedGeneralCvHeadersForLanguage(
+          saved.languageCode,
+          saved.languageName,
+          saved.profile,
+          saved.updatedAt,
+          params.suggestedLabels
+        );
+      }
+
+      notify(
+        params.action === "ai"
+          ? `Created ${saved.languageName} profile with ${params.providerUsed ?? "AI"}.`
+          : params.action === "blank"
+            ? `Created blank ${saved.languageName} profile. Fill in details or prefill from a CV.`
+            : `Created ${saved.languageName} profile. Edit any section to localize your details.`
+      );
+    } catch (err) {
+      notify(formatApiError(err), "error");
+      throw err;
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleTranslateCurrentProfile = async (params: {
+    profile: UserProfile;
+    languageCode: string;
+    languageName: string;
+    suggestedLabels?: CvLabels | null;
+    providerUsed?: string;
+  }) => {
+    setSavingProfile(true);
+    try {
+      const saved = await api.saveProfileVersion({
+        id: activeProfileRecord?.id ?? null,
+        languageCode: params.languageCode,
+        languageName: params.languageName,
+        isPrimary: activeProfileRecord ? activeProfileRecord.isPrimary : true,
+        profile: params.profile,
+      });
+      await refreshProfiles();
+      setActiveProfileId(saved.id);
+      generalCv.handleProfileSaved(saved.profile, saved.languageCode);
+
+      if (params.suggestedLabels) {
+        await seedGeneralCvHeadersForLanguage(
+          saved.languageCode,
+          saved.languageName,
+          saved.profile,
+          saved.updatedAt,
+          params.suggestedLabels
+        );
+      }
+
+      notify(
+        `Translated profile to ${saved.languageName} with ${params.providerUsed ?? "AI"}.`
+      );
+    } catch (err) {
+      notify(formatApiError(err), "error");
+      throw err;
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangeProfileLanguageLabel = async (
+    languageCode: string,
+    languageName: string
+  ) => {
+    setSavingProfile(true);
+    try {
+      const saved = await api.saveProfileVersion({
+        id: activeProfileRecord?.id ?? null,
+        languageCode,
+        languageName,
+        isPrimary: activeProfileRecord ? activeProfileRecord.isPrimary : true,
+        profile: activeProfile,
+      });
+      await Promise.all([refreshProfiles(), refreshGeneralCvs()]);
+      setActiveProfileId(saved.id);
+      notify(`Profile language updated to ${saved.languageName}.`);
+    } catch (err) {
+      notify(formatApiError(err), "error");
+      throw err;
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSetPrimaryProfile = async (id: string) => {
+    const target = profiles.find((p) => p.id === id);
+    if (!target) return;
+    setSavingProfile(true);
+    try {
+      await api.saveProfileVersion({
+        id: target.id,
+        languageCode: target.languageCode,
+        languageName: target.languageName,
+        isPrimary: true,
+        profile: target.profile,
+      });
+      await refreshProfiles();
+      notify(`${target.languageName} set as your primary profile.`);
+    } catch (err) {
+      notify(formatApiError(err), "error");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleDeleteProfile = async (record: ProfileRecord) => {
+    try {
+      await api.deleteProfileVersion(record.id);
+      const [remaining] = await Promise.all([
+        refreshProfiles(),
+        refreshGeneralCvs(),
+      ]);
+      if (activeProfileId === record.id) {
+        const next = remaining.find((p) => p.isPrimary) ?? remaining[0] ?? null;
+        setActiveProfileId(next?.id ?? null);
+      }
+      notify(`Deleted ${record.languageName} profile.`);
+    } catch (err) {
+      notify(formatApiError(err), "error");
+    }
+  };
+
+  const handleOpenProfileByLanguage = (languageCode?: string) => {
+    if (languageCode) {
+      const match = profiles.find(
+        (p) => p.languageCode.toLowerCase() === languageCode.toLowerCase()
+      );
+      if (match) {
+        setActiveProfileId(match.id);
+      }
+    }
+    setRoute("profile");
+  };
+
+  const handleOpenGeneralCvByLanguage = (languageCode?: string) => {
+    if (languageCode) {
+      void generalCv.handleSelectProfileLanguage(languageCode, true);
+    }
+    setRoute("general-cv");
+  };
+
+  const handleOpenAddProfileLanguage = () => {
+    setRoute("profile");
+    setOpenAddLanguageRequest((n) => n + 1);
   };
 
   const openImportModal = (tab: ImportInitialTab = "file") => {
@@ -493,7 +811,8 @@ export function App() {
           />
         ) : route === "general-cv" ? (
           <GeneralCvView
-            profile={profile}
+            profile={generalCv.activeProfile}
+            profiles={profiles}
             document={generalCv.document}
             isCustomized={generalCv.isCustomized}
             profileOutOfSync={generalCv.profileOutOfSync}
@@ -505,40 +824,49 @@ export function App() {
             activeLanguageCode={generalCv.activeLanguageCode}
             activeLanguageName={generalCv.activeLanguageName}
             saving={generalCv.saving}
+            onDocumentChange={generalCv.handleDocumentChange}
+            onSelectProfileLanguage={generalCv.handleSelectProfileLanguage}
+            onSwitchHeadersLanguage={generalCv.handleSwitchHeadersLanguage}
+            onOpenAddProfileLanguage={handleOpenAddProfileLanguage}
+            onResetToProfile={generalCv.handleResetToProfile}
+            onLayoutChange={generalCv.setLayoutId}
+            onPageSizeChange={generalCv.setPageSize}
+            onOpenProfile={handleOpenProfileByLanguage}
+            onImportCv={() => {
+              handleOpenProfileByLanguage(generalCv.activeLanguageCode);
+              openImportModal("file");
+            }}
+            onOpenTemplates={() => setRoute("templates")}
+            onNotify={notify}
+          />
+        ) : route === "profile" ? (
+          <ProfileView
+            profile={activeProfile}
+            profiles={profiles}
+            activeProfileId={activeProfileRecord?.id ?? null}
+            activeLanguageCode={activeProfileLanguageCode}
+            activeLanguageName={activeProfileLanguageName}
+            saving={savingProfile}
             activeProviderId={settings.activeProviderId}
             providers={providers}
             providerConfigs={settings.providerConfigs}
             keyStatuses={keyStatuses}
             oauthStatuses={oauthStatuses}
-            onDocumentChange={generalCv.handleDocumentChange}
-            onSwitchHeadersLanguage={generalCv.handleSwitchHeadersLanguage}
-            onCreateLanguageVersion={generalCv.handleCreateLanguageVersion}
-            onTranslateCurrentVersion={generalCv.handleTranslateCurrentVersion}
-            onSelectVersion={generalCv.handleSelectVersion}
-            onDeleteVersion={generalCv.handleDeleteVersion}
-            onResetToProfile={generalCv.handleResetToProfile}
-            onLayoutChange={generalCv.setLayoutId}
-            onPageSizeChange={generalCv.setPageSize}
-            onOpenProfile={() => setRoute("profile")}
-            onImportCv={() => {
-              setRoute("profile");
-              openImportModal("file");
-            }}
-            onOpenTemplates={() => setRoute("templates")}
-            onGoToSettings={() => setRoute("settings")}
-            onNotify={notify}
-          />
-        ) : route === "profile" ? (
-          <ProfileView
-            profile={profile}
-            saving={savingProfile}
+            openAddLanguageRequest={openAddLanguageRequest}
             onSave={(next) => handleSaveProfile(next)}
+            onSelectProfile={setActiveProfileId}
+            onCreateLanguageProfile={handleCreateLanguageProfile}
+            onTranslateCurrentProfile={handleTranslateCurrentProfile}
+            onChangeProfileLanguageLabel={handleChangeProfileLanguageLabel}
+            onSetPrimaryProfile={handleSetPrimaryProfile}
+            onDeleteProfile={handleDeleteProfile}
             onOpenImport={openImportModal}
-            onOpenGeneralCv={() => setRoute("general-cv")}
+            onOpenGeneralCv={handleOpenGeneralCvByLanguage}
+            onGoToSettings={() => setRoute("settings")}
           />
         ) : route === "templates" ? (
           <TemplatesView
-            profile={profile}
+            profile={primaryProfileRecord?.profile ?? profile}
             customTemplates={customTemplates}
             defaultLayoutId={settings.defaultLayoutId}
             defaultPageSize={settings.pageSize}
@@ -577,7 +905,9 @@ export function App() {
 
       <TailorModal
         open={tailorModalOpen}
-        profile={profile}
+        profile={primaryProfileRecord?.profile ?? profile}
+        profiles={profiles}
+        savedGeneralCvs={savedGeneralCvs}
         activeProviderId={settings.activeProviderId}
         defaultLayoutId={settings.defaultLayoutId}
         providers={providers}
@@ -587,7 +917,8 @@ export function App() {
         profileReady={profileReady}
         onClose={() => setTailorModalOpen(false)}
         onSaveProfile={handleSaveProfile}
-        onGoToProfile={() => setRoute("profile")}
+        onGoToProfile={handleOpenProfileByLanguage}
+        onAddProfileLanguage={handleOpenAddProfileLanguage}
         onGoToSettings={() => setRoute("settings")}
         onOpenOAuthManageUsage={handleOpenOAuthManageUsage}
         onCreated={(created) => {
@@ -601,7 +932,8 @@ export function App() {
       <ImportProfileModal
         open={importModalOpen}
         initialTab={importInitialTab}
-        existingProfile={profile}
+        targetLanguageName={profiles.length > 1 ? activeProfileLanguageName : null}
+        existingProfile={activeProfile}
         activeProviderId={settings.activeProviderId}
         providers={providers}
         providerConfigs={settings.providerConfigs}

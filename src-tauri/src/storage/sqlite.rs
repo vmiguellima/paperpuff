@@ -7,7 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::domain::application::{ApplicationRecord, ApplicationSummary};
 use crate::domain::cv::GeneralCvRecord;
-use crate::domain::profile::UserProfile;
+use crate::domain::profile::{ProfileRecord, UserProfile};
 use crate::domain::settings::AppSettings;
 use crate::domain::template::CustomCvTemplate;
 use crate::error::{AppError, AppResult};
@@ -97,6 +97,112 @@ impl StorageRepository for SqliteRepository {
 
         set_owner_only_file_permissions(&self.db_path);
         Ok(())
+    }
+
+    fn list_profiles(&self) -> AppResult<Vec<ProfileRecord>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload FROM user_profiles ORDER BY is_primary DESC, updated_at DESC")
+            .map_err(|e| AppError::Storage(format!("Failed to query profiles: {e}")))?;
+
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| AppError::Storage(format!("Failed to read profiles: {e}")))?;
+
+        let mut records = Vec::new();
+        for row in rows {
+            let stored = row.map_err(|e| AppError::Storage(format!("Row read error: {e}")))?;
+            let decrypted = self.cipher.open(&stored)?;
+            let record: ProfileRecord = serde_json::from_str(&decrypted)
+                .map_err(|e| AppError::Storage(format!("Failed to parse profile record: {e}")))?;
+            records.push(record);
+        }
+
+        Ok(records)
+    }
+
+    fn get_profile_record(&self, id: &str) -> AppResult<Option<ProfileRecord>> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM user_profiles WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load profile record: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let decrypted = self.cipher.open(&raw)?;
+                let record = serde_json::from_str(&decrypted).map_err(|e| {
+                    AppError::Storage(format!("Failed to parse profile record: {e}"))
+                })?;
+                Ok(Some(record))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn get_profile_by_language(&self, language_code: &str) -> AppResult<Option<ProfileRecord>> {
+        let conn = self.lock_conn()?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM user_profiles WHERE language_code = ?1",
+                params![language_code.trim().to_ascii_lowercase()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(format!("Failed to load language profile: {e}")))?;
+
+        match stored {
+            Some(raw) => {
+                let decrypted = self.cipher.open(&raw)?;
+                let record = serde_json::from_str(&decrypted).map_err(|e| {
+                    AppError::Storage(format!("Failed to parse profile record: {e}"))
+                })?;
+                Ok(Some(record))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn save_profile_record(&self, record: &ProfileRecord) -> AppResult<()> {
+        let json = serde_json::to_string(record)
+            .map_err(|e| AppError::Storage(format!("Failed to serialize profile record: {e}")))?;
+        let sealed = self.cipher.seal(&json)?;
+
+        let conn = self.lock_conn()?;
+        conn.execute(
+            r#"
+            INSERT INTO user_profiles (id, language_code, is_primary, updated_at, payload)
+            VALUES (?1, ?2, ?3, ?4, ?5)
+            ON CONFLICT(id) DO UPDATE SET
+                language_code = excluded.language_code,
+                is_primary = excluded.is_primary,
+                updated_at = excluded.updated_at,
+                payload = excluded.payload
+            "#,
+            params![
+                record.id,
+                record.language_code,
+                if record.is_primary { 1_i64 } else { 0_i64 },
+                record.updated_at,
+                sealed
+            ],
+        )
+        .map_err(|e| AppError::Storage(format!("Failed to save profile record: {e}")))?;
+
+        set_owner_only_file_permissions(&self.db_path);
+        Ok(())
+    }
+
+    fn delete_profile_record(&self, id: &str) -> AppResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM user_profiles WHERE id = ?1", params![id])
+            .map_err(|e| AppError::Storage(format!("Failed to delete profile record: {e}")))?;
+        Ok(affected > 0)
     }
 
     fn list_applications(&self) -> AppResult<Vec<ApplicationSummary>> {
@@ -504,6 +610,8 @@ mod tests {
             },
             layout_id: DEFAULT_LAYOUT_ID.into(),
             page_size: crate::domain::settings::PageSize::A4,
+            content_customized: false,
+            profile_updated_at: None,
             created_at: "2026-12-13T10:00:00Z".into(),
             updated_at: "2026-12-13T10:00:00Z".into(),
         };
@@ -522,5 +630,36 @@ mod tests {
         );
         assert!(repo.delete_general_cv("gen-pt").unwrap());
         assert!(repo.get_general_cv("gen-pt").unwrap().is_none());
+
+        let profile_pt = ProfileRecord {
+            id: "prof-pt".into(),
+            language_code: "pt".into(),
+            language_name: "Português".into(),
+            is_primary: true,
+            profile: UserProfile {
+                contact: ContactInfo {
+                    full_name: "Grace Hopper".into(),
+                    headline: "Engenheira de Compiladores".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            created_at: "2026-12-13T10:00:00Z".into(),
+            updated_at: "2026-12-13T10:00:00Z".into(),
+        };
+        repo.save_profile_record(&profile_pt).unwrap();
+        let loaded_pt = repo.get_profile_by_language("pt").unwrap().unwrap();
+        assert_eq!(loaded_pt.profile.contact.headline, "Engenheira de Compiladores");
+        assert_eq!(repo.list_profiles().unwrap().len(), 1);
+
+        let raw_db_profiles = fs::read(&db_path).unwrap();
+        assert!(
+            !raw_db_profiles
+                .windows("Engenheira de Compiladores".len())
+                .any(|w| w == b"Engenheira de Compiladores"),
+            "Encrypted SQLite database should not contain plaintext language profile content"
+        );
+        assert!(repo.delete_profile_record("prof-pt").unwrap());
+        assert!(repo.get_profile_record("prof-pt").unwrap().is_none());
     }
 }

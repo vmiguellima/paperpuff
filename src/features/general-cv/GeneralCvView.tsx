@@ -4,24 +4,18 @@ import { EmptyState } from "../../components/EmptyState";
 import { IconRefresh, IconUpload, IconUser } from "../../components/Icons";
 import { buildGeneralCvPdfFilename } from "../../services/api";
 import type {
-  ApiKeyStatus,
   CustomCvTemplate,
   CvDocument,
   GeneralCvRecord,
-  OAuthAccountStatus,
   PageSize,
-  ProviderConfig,
-  ProviderMetadata,
+  ProfileRecord,
   UserProfile,
 } from "../../types/domain";
 import { CvEditorPanel } from "../cv/CvEditorPanel";
 import { CvLanguageMenu } from "../cv/CvLanguageMenu";
 import {
-  CvLanguageModal,
-  type CvLanguageModalMode,
-} from "../cv/CvLanguageModal";
-import {
   applyLanguagePresetToDocument,
+  getDisplayLanguageName,
   getLanguageCode,
 } from "../cv/cvLanguages";
 import { CvPreviewPanel } from "../cv/CvPreviewPanel";
@@ -32,6 +26,7 @@ type ResetConfirmReason = "reset" | "sync";
 
 interface GeneralCvViewProps {
   profile: UserProfile;
+  profiles?: ProfileRecord[];
   document: CvDocument;
   isCustomized: boolean;
   profileOutOfSync: boolean;
@@ -43,41 +38,22 @@ interface GeneralCvViewProps {
   activeLanguageCode?: string;
   activeLanguageName?: string;
   saving?: boolean;
-  activeProviderId?: string;
-  providers?: ProviderMetadata[];
-  providerConfigs?: Record<string, ProviderConfig>;
-  keyStatuses?: ApiKeyStatus[];
-  oauthStatuses?: OAuthAccountStatus[];
   onDocumentChange: (next: CvDocument) => void;
+  onSelectProfileLanguage?: (languageCode: string) => Promise<void> | void;
   onSwitchHeadersLanguage?: (languageCode: string, languageName: string) => void;
-  onCreateLanguageVersion?: (params: {
-    document: CvDocument;
-    languageCode: string;
-    languageName: string;
-    usedAi: boolean;
-    providerUsed?: string;
-  }) => Promise<void> | void;
-  onTranslateCurrentVersion?: (params: {
-    document: CvDocument;
-    languageCode: string;
-    languageName: string;
-    usedAi: boolean;
-    providerUsed?: string;
-  }) => Promise<void> | void;
-  onSelectVersion?: (id: string) => void;
-  onDeleteVersion?: (version: GeneralCvRecord) => Promise<void> | void;
+  onOpenAddProfileLanguage?: () => void;
   onResetToProfile: () => void;
   onLayoutChange: (layoutId: string) => void;
   onPageSizeChange: (pageSize: PageSize) => void;
-  onOpenProfile: () => void;
+  onOpenProfile: (languageCode?: string) => void;
   onImportCv: () => void;
   onOpenTemplates?: () => void;
-  onGoToSettings?: () => void;
   onNotify: (message: string, tone?: "info" | "error") => void;
 }
 
 export function GeneralCvView({
   profile,
+  profiles = [],
   document,
   isCustomized,
   profileOutOfSync,
@@ -89,35 +65,28 @@ export function GeneralCvView({
   activeLanguageCode,
   activeLanguageName,
   saving = false,
-  activeProviderId,
-  providers = [],
-  providerConfigs = {},
-  keyStatuses = [],
-  oauthStatuses = [],
   onDocumentChange,
+  onSelectProfileLanguage,
   onSwitchHeadersLanguage,
-  onCreateLanguageVersion,
-  onTranslateCurrentVersion,
-  onSelectVersion,
-  onDeleteVersion,
+  onOpenAddProfileLanguage,
   onResetToProfile,
   onLayoutChange,
   onPageSizeChange,
   onOpenProfile,
   onImportCv,
   onOpenTemplates,
-  onGoToSettings,
   onNotify,
 }: GeneralCvViewProps) {
   const { exporting, exportPdf } = usePdfExport(onNotify);
   const [confirmReason, setConfirmReason] = useState<ResetConfirmReason | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<GeneralCvRecord | null>(null);
-  const [languageModalMode, setLanguageModalMode] =
-    useState<CvLanguageModalMode | null>(null);
   const [labelsPanelRequest, setLabelsPanelRequest] = useState(0);
 
   const hasContent = hasExportableProfileContent(profile);
+  const anyProfileHasContent =
+    hasContent || profiles.some((p) => hasExportableProfileContent(p.profile));
   const effectiveLangCode = activeLanguageCode ?? getLanguageCode(document.language);
+  const effectiveLangName =
+    activeLanguageName?.trim() || getDisplayLanguageName(effectiveLangCode);
 
   const handleExportPdf = async () => {
     const fileName = buildGeneralCvPdfFilename(
@@ -139,14 +108,6 @@ export function GeneralCvView({
     onResetToProfile();
   };
 
-  const handleConfirmDeleteVersion = async () => {
-    const target = deleteTarget;
-    setDeleteTarget(null);
-    if (target && onDeleteVersion) {
-      await onDeleteVersion(target);
-    }
-  };
-
   const handleSwitchHeaders = (code: string, name: string) => {
     if (onSwitchHeadersLanguage) {
       onSwitchHeadersLanguage(code, name);
@@ -156,29 +117,13 @@ export function GeneralCvView({
     }
   };
 
-  const handleLanguageModalComplete = async (result: {
-    document: CvDocument;
-    languageCode: string;
-    languageName: string;
-    usedAi: boolean;
-    providerUsed?: string;
-  }) => {
-    if (languageModalMode === "add-version" && onCreateLanguageVersion) {
-      await onCreateLanguageVersion(result);
-    } else if (onTranslateCurrentVersion) {
-      await onTranslateCurrentVersion(result);
-    } else {
-      onDocumentChange(result.document);
-    }
-  };
-
   return (
     <>
       <header className="page-header no-print">
         <div className="page-header-text">
           <h1>General CV</h1>
           <p>
-            Preview, curate, and export a general-purpose CV directly from your master Profile - no target job required.
+            Preview, customize headers, and export a general-purpose CV from your saved language Profile - no target job required.
           </p>
         </div>
 
@@ -188,23 +133,22 @@ export function GeneralCvView({
               Saving…
             </span>
           )}
-          {hasContent && (
+          {anyProfileHasContent && (
             <CvLanguageMenu
-              currentLanguage={document.language ?? effectiveLangCode}
-              currentLanguageName={activeLanguageName}
-              savedVersions={savedVersions}
-              activeVersionId={activeVersionId}
-              onSelectVersion={onSelectVersion}
-              onDeleteVersion={
-                onDeleteVersion ? (version) => setDeleteTarget(version) : undefined
-              }
-              onSwitchHeadersLanguage={handleSwitchHeaders}
-              onOpenAddLanguage={
-                onCreateLanguageVersion
-                  ? () => setLanguageModalMode("add-version")
+              currentLanguage={effectiveLangCode}
+              currentLanguageName={effectiveLangName}
+              profileLanguages={profiles}
+              onSelectProfileLanguage={
+                onSelectProfileLanguage
+                  ? (code) => {
+                      void onSelectProfileLanguage(code);
+                    }
                   : undefined
               }
-              onOpenTranslateModal={() => setLanguageModalMode("translate-current")}
+              onOpenAddProfileLanguage={onOpenAddProfileLanguage}
+              savedVersions={savedVersions}
+              activeVersionId={activeVersionId}
+              onSwitchHeadersLanguage={handleSwitchHeaders}
               onCustomizeHeaders={() => setLabelsPanelRequest((n) => n + 1)}
             />
           )}
@@ -222,7 +166,7 @@ export function GeneralCvView({
           <button
             type="button"
             className="btn btn-sm"
-            onClick={onOpenProfile}
+            onClick={() => onOpenProfile(effectiveLangCode)}
           >
             <IconUser size={14} />
             Edit Profile
@@ -233,8 +177,16 @@ export function GeneralCvView({
       {!hasContent ? (
         <div className="page-scroll">
           <EmptyState
-            title="Set up your Profile to export a General CV"
-            description="Your General CV is generated directly from your saved Profile with zero AI or job URL required. Prefill from an existing resume or enter your details manually to preview and export a clean PDF."
+            title={
+              profiles.length > 1
+                ? `Your ${effectiveLangName} Profile is still empty`
+                : "Set up your Profile to export a General CV"
+            }
+            description={
+              profiles.length > 1
+                ? `Add your details or prefill from a CV in your ${effectiveLangName} Profile, or switch to another saved Profile language above.`
+                : "Your General CV is generated directly from your saved Profile with zero AI or job URL required. Prefill from an existing resume or enter your details manually to preview and export a clean PDF."
+            }
             action={
               <div className="row-inline" style={{ justifyContent: "center", flexWrap: "wrap" }}>
                 <button
@@ -248,9 +200,9 @@ export function GeneralCvView({
                 <button
                   type="button"
                   className="btn"
-                  onClick={onOpenProfile}
+                  onClick={() => onOpenProfile(effectiveLangCode)}
                 >
-                  Edit Profile
+                  Edit {profiles.length > 1 ? `${effectiveLangName} ` : ""}Profile
                 </button>
               </div>
             }
@@ -269,9 +221,13 @@ export function GeneralCvView({
                   style={{ marginBottom: 16 }}
                   role="status"
                 >
-                  <strong>Your master Profile was updated.</strong>
+                  <strong>
+                    {profiles.length > 1
+                      ? `Your ${effectiveLangName} Profile was updated.`
+                      : "Your master Profile was updated."}
+                  </strong>
                   <span>
-                    Sync now to pull in your latest saved Profile entries (this resets local export tweaks).
+                    Sync now to pull in your latest saved Profile entries while keeping your saved section headers (resets local General CV edits).
                   </span>
                   <div style={{ marginTop: 6 }}>
                     <button
@@ -287,7 +243,9 @@ export function GeneralCvView({
               ) : (
                 <div className="notice" style={{ marginBottom: 16 }}>
                   <span>
-                    Built from your saved Profile. Toggle entries, reorder items, or adjust headers and wording here without overwriting your master Profile.
+                    Showing your saved{" "}
+                    {profiles.length > 1 ? `${effectiveLangName} ` : ""}Profile.
+                    Section header translations saved here are also reused automatically for new applications in this language.
                   </span>
                 </div>
               )}
@@ -315,32 +273,21 @@ export function GeneralCvView({
         </div>
       )}
 
-      <CvLanguageModal
-        open={languageModalMode !== null}
-        mode={languageModalMode ?? "add-version"}
-        sourceDocument={document}
-        existingLanguageCodes={savedVersions.map((v) => v.languageCode)}
-        activeProviderId={activeProviderId}
-        providers={providers}
-        providerConfigs={providerConfigs}
-        keyStatuses={keyStatuses}
-        oauthStatuses={oauthStatuses}
-        onClose={() => setLanguageModalMode(null)}
-        onGoToSettings={onGoToSettings}
-        onComplete={handleLanguageModalComplete}
-      />
-
       <ConfirmDialog
         open={confirmReason !== null}
         title={
           confirmReason === "sync"
-            ? "Sync General CV from Profile?"
-            : "Reset General CV to Profile?"
+            ? profiles.length > 1
+              ? `Sync General CV from ${effectiveLangName} Profile?`
+              : "Sync General CV from Profile?"
+            : profiles.length > 1
+              ? `Reset General CV to ${effectiveLangName} Profile?`
+              : "Reset General CV to Profile?"
         }
         message={
           confirmReason === "sync"
-            ? "Pulling in your latest saved Profile will discard your local edits in General CV (reworded highlights, toggled entries, and custom ordering). Your master Profile will not be modified."
-            : "This will discard your local edits in General CV (reworded highlights, toggled entries, and custom ordering) and restore the entries from your saved Profile."
+            ? "Pulling in your latest saved Profile will discard your local edits in General CV (reworded highlights, toggled entries, and custom ordering). Your saved section headers and Profile will not be modified."
+            : "This will discard your local edits in General CV (reworded highlights, toggled entries, and custom ordering) and restore the entries from your saved Profile while keeping your section headers."
         }
         confirmLabel={
           confirmReason === "sync" ? "Sync from Profile" : "Reset to Profile"
@@ -348,20 +295,6 @@ export function GeneralCvView({
         danger
         onCancel={() => setConfirmReason(null)}
         onConfirm={handleConfirmReset}
-      />
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title={
-          deleteTarget
-            ? `Delete ${deleteTarget.languageName} General CV?`
-            : "Delete General CV?"
-        }
-        message="This permanently removes this saved language version from your device. Your master Profile and other language versions will not be affected."
-        confirmLabel="Delete version"
-        danger
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDeleteVersion}
       />
     </>
   );

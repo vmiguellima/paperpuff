@@ -62,6 +62,7 @@ pub struct ProfileExtractionInput {
 pub struct TailorCvInput {
     pub profile: UserProfile,
     pub job: JobPosting,
+    pub target_language: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -515,13 +516,16 @@ pub struct TranslationProgressEvent {
 pub type TranslationProgressCallback =
     std::sync::Arc<dyn Fn(TranslationProgressEvent) + Send + Sync>;
 
-/// Input to grounded AI CV translation.
+/// Input to grounded AI CV / Profile translation.
 #[derive(Clone)]
 pub struct CvTranslationInput {
     pub document: crate::domain::cv::CvDocument,
     pub target_language: String,
     pub target_language_code: Option<String>,
     pub suggested_labels: Option<crate::domain::cv::CvLabels>,
+    pub experience_summaries: std::collections::HashMap<String, String>,
+    pub custom_item_summaries: std::collections::HashMap<String, String>,
+    pub skill_proficiencies: std::collections::HashMap<String, String>,
     pub on_progress: Option<TranslationProgressCallback>,
 }
 
@@ -562,6 +566,8 @@ pub struct RawTranslatedExperience {
     #[serde(default)]
     pub location: String,
     #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
     pub highlights: Vec<String>,
 }
 
@@ -593,6 +599,8 @@ pub struct RawTranslatedSkill {
     pub name: String,
     #[serde(default)]
     pub category: String,
+    #[serde(default)]
+    pub proficiency: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -617,6 +625,8 @@ pub struct RawTranslatedCustomSectionItem {
     pub subtitle: String,
     #[serde(default)]
     pub location: String,
+    #[serde(default)]
+    pub summary: String,
     #[serde(default)]
     pub highlights: Vec<String>,
 }

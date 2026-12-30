@@ -36,6 +36,7 @@ export type ImportInitialTab = "file" | "paste";
 interface ImportProfileModalProps {
   open: boolean;
   initialTab?: ImportInitialTab;
+  targetLanguageName?: string | null;
   existingProfile: UserProfile;
   activeProviderId: string;
   providers: ProviderMetadata[];
@@ -57,6 +58,7 @@ function formatBytes(bytes: number): string {
 export function ImportProfileModal({
   open,
   initialTab = "file",
+  targetLanguageName,
   existingProfile,
   activeProviderId,
   providers,
@@ -306,7 +308,11 @@ export function ImportProfileModal({
   return (
     <Modal
       open={open}
-      title="Prefill Profile from Existing CV"
+      title={
+        targetLanguageName
+          ? `Prefill ${targetLanguageName} Profile from CV`
+          : "Prefill Profile from Existing CV"
+      }
       onClose={resetAndClose}
       size="lg"
       footer={
